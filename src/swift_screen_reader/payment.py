@@ -27,6 +27,8 @@ class PaymentResult:
     response_code: str = ""
     system_id: str = ""
     details: dict = field(default_factory=dict)
+    title: str = ""  # what the operator sees on the payment screen; empty = a generic title
+    instruction: str = ""
 
     @property
     def approved(self) -> bool:
@@ -69,17 +71,27 @@ class JccTerminal(PaymentTerminal):
 
         problems = self.config.problems()
         if problems:
-            return PaymentResult(ERROR, "JCC is not set up: " + "; ".join(problems) + " (Payment page).")
+            return PaymentResult(ERROR, "JCC is not set up: " + "; ".join(problems), title=jcc.NOT_SET_UP[0],
+                                 instruction=jcc.NOT_SET_UP[1])
         try:
             outcome = jcc.JccClient(self.config).pay(amount, currency, jcc.new_system_id())
         except Exception as exc:  # noqa: BLE001 - must not raise; we can't tell whether it was sent
-            return PaymentResult(UNKNOWN, f"Unexpected error talking to JCC: {exc}. Check the card terminal.")
+            return PaymentResult(UNKNOWN, f"Unexpected error talking to JCC: {exc}", title=jcc.NO_ANSWER[0],
+                                 instruction=jcc.NO_ANSWER[1])
         final = jcc.cents_to_amount(outcome.details.get("finalAmount"))
         details = dict(outcome.details)
+        instruction = outcome.instruction
         if outcome.kind == APPROVED and final is not None and final not in (amount, Decimal("0.00")):
             details["amount_mismatch"] = f"asked {amount}, terminal reports {final}"
+        if outcome.kind == PARTIAL:
+            if final is not None and Decimal("0") < final < amount:
+                instruction = (f"{currency} {final:.2f} was paid by card. Collect the remaining "
+                               f"{currency} {amount - final:.2f} another way.")
+            else:
+                instruction = "Only part of the amount was paid by card. Check the card terminal's receipt and " \
+                              "collect the rest another way."
         return PaymentResult(outcome.kind, outcome.message, outcome.auth_code, outcome.transaction_id,
-                             outcome.response_code, outcome.system_id, details)
+                             outcome.response_code, outcome.system_id, details, outcome.title, instruction)
 
 
 def create_terminal(settings) -> PaymentTerminal:

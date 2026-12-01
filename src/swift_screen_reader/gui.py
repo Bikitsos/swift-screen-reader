@@ -319,12 +319,13 @@ class MainWindow(QMainWindow):
         self.tx_read = QLabel("-")
         self.tx_message = QLabel("-")
         self.tx_auth = QLabel("-")
-        for label in (self.tx_read, self.tx_message, self.tx_time, self.tx_auth):
+        self.tx_code = QLabel("-")
+        for label in (self.tx_read, self.tx_message, self.tx_time, self.tx_auth, self.tx_code):
             label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             label.setWordWrap(True)
         rows = (("Amount", self.tx_amount), ("Status", self.tx_status), ("Time", self.tx_time),
                 ("Source", self.tx_source), ("Read by OCR", self.tx_read), ("Details", self.tx_message),
-                ("Auth code", self.tx_auth))
+                ("Auth code", self.tx_auth), ("Terminal code", self.tx_code))
         for row, (name, widget) in enumerate(rows):
             caption = QLabel(name + ":")
             caption.setStyleSheet("color: #888;")
@@ -1130,19 +1131,32 @@ class MainWindow(QMainWindow):
             auto = self.settings.success_seconds if self.settings.success_auto_close else None
             self.screen_cover.show_result(SUCCESS, "Transaction successful", tx.amount_display,
                                           "Continuing..." if auto else "Tap anywhere to continue", auto_close_seconds=auto)
-        elif tx.status in (DECLINED, ERROR):
-            self.screen_cover.show_result(FAILURE, "Transaction declined" if tx.status == DECLINED else "Transaction failed",
-                                          tx.message)
-        elif tx.status == PARTIAL:
-            self.screen_cover.show_result(WARNING, "Partially paid", f"{tx.message}.\nCollect the rest another way.")
-        elif tx.status == UNKNOWN:
-            self.screen_cover.show_result(WARNING, "Payment status unknown",
-                                          f"{tx.message}\nDo not charge again before checking the terminal.")
+        elif tx.status in (DECLINED, ERROR, PARTIAL, UNKNOWN):
+            defaults = {
+                DECLINED: ("Card declined", tx.message),
+                ERROR: ("Payment failed", tx.message),
+                PARTIAL: ("Partially paid", f"{tx.message}. Collect the rest another way."),
+                UNKNOWN: ("Payment status unknown", f"{tx.message}. Check the card terminal before charging again."),
+            }[tx.status]
+            kind = FAILURE if tx.status in (DECLINED, ERROR) else WARNING
+            self.screen_cover.show_result(kind, tx.screen_title or defaults[0],
+                                          f"{tx.amount_display}: {tx.instruction or defaults[1]}",
+                                          f"{self._support_line(tx)}Tap anywhere to continue")
         elif tx.status == ZERO:
             self.screen_cover.show_result(WARNING, "Nothing to pay", tx.message)
         else:
             self.screen_cover.show_result(WARNING, "Could not read the amount", tx.message)
         logging.info("TX %s: result screen shown (%s)", tx.id, STATUS_TEXT.get(tx.status, tx.status))
+
+    @staticmethod
+    def _support_line(tx: Transaction) -> str:
+        """'Code 10 · Ref 261201104352 · ' for support; empty when there is nothing to quote."""
+        parts = []
+        if tx.response_code:
+            parts.append(f"Code {tx.response_code}")
+        if tx.system_id:
+            parts.append(f"Ref {tx.system_id}")
+        return "   \u00b7   ".join(parts) + ("      " if parts else "")
 
     def recheck_payment(self) -> None:
         tx = self.last_tx
@@ -1204,8 +1218,9 @@ class MainWindow(QMainWindow):
         self.tx_time.setText(tx.started.strftime("%Y-%m-%d %H:%M:%S"))
         self.tx_source.setText(tx.source)
         self.tx_read.setText(" | ".join(tx.ocr_lines) if tx.ocr_lines else "-")
-        self.tx_message.setText(tx.message or "-")
+        self.tx_message.setText(" ".join(p for p in (tx.instruction, f"({tx.message})" if tx.message else "") if p) or "-")
         self.tx_auth.setText(tx.auth_code or "-")
+        self.tx_code.setText(self._support_line(tx).strip() or "-")
         self.open_json_button.setEnabled(tx.done)
         self.recheck_button.setVisible(tx.can_recheck)
         self.recheck_button.setEnabled(tx.can_recheck)

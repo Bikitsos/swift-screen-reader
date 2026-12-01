@@ -151,7 +151,7 @@ class _Cover(QWidget):
                 p.drawLine(QPointF(x, y - 0.5 * r), QPointF(x, y + 0.12 * r))
                 p.drawPoint(QPointF(x, y + 0.48 * r))
 
-        def text(value: str, size: float, top: float, bold: bool, color: QColor) -> None:
+        def text(value: str, size: float, top: float, bold: bool, color: QColor, lines: float = 2.6) -> None:
             if not value:
                 return
             font = QFont(self.font())
@@ -159,12 +159,13 @@ class _Cover(QWidget):
             font.setBold(bold)
             p.setFont(font)
             p.setPen(color)
-            p.drawText(QRectF(unit * 2, top, self.width() - unit * 4, size * 2.6),
+            width = min(self.width() - unit * 4, unit * 90)
+            p.drawText(QRectF((self.width() - width) / 2, top, width, size * lines),
                        Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, value)
 
         text(self.title, unit * 3.2, cy - unit * 0.5, True, QColor("white"))
-        text(self.detail, unit * 2.4, cy + unit * 4.5, False, QColor(255, 255, 255, 220))
-        text(self.hint, unit * 1.6, cy + unit * 11, False, QColor(255, 255, 255, 150))
+        text(self.detail, unit * 2.2, cy + unit * 4.5, False, QColor(255, 255, 255, 220), lines=5.4)
+        text(self.hint, unit * 1.6, cy + unit * 17, False, QColor(255, 255, 255, 150))
         p.end()
 
     # Swallow input so nothing underneath can be used; on a result screen any tap or key closes it.

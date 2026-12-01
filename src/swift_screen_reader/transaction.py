@@ -62,6 +62,8 @@ class Transaction:
     response_code: str = ""
     system_id: str = ""
     payment_details: dict = field(default_factory=dict)
+    screen_title: str = ""
+    instruction: str = ""
     rechecks: list = field(default_factory=list)
     payment_ms: int = 0
     finished: datetime | None = None
@@ -118,6 +120,7 @@ class Transaction:
                 "terminal_reference": self.terminal_reference,
                 "response_code": self.response_code or None,
                 "system_id": self.system_id or None,
+                "operator_message": " ".join(p for p in (self.screen_title, self.instruction) if p) or None,
                 "details": self.payment_details or None,
                 "rechecks": self.rechecks or None,
                 "ms": self.payment_ms,
@@ -169,7 +172,8 @@ class TransactionRunner(QObject):
             if outcome.kind != UNKNOWN:
                 self._apply(tx, PaymentResult(outcome.kind, outcome.message, outcome.auth_code,
                                               outcome.transaction_id or tx.terminal_reference, outcome.response_code,
-                                              outcome.system_id or tx.system_id, outcome.details))
+                                              outcome.system_id or tx.system_id, outcome.details, outcome.title,
+                                              outcome.instruction))
             _log(tx, "re-check: %s (%s)", outcome.kind.upper(), outcome.message)
         _save(tx)
         self.rechecked.emit(tx)
@@ -262,6 +266,7 @@ class TransactionRunner(QObject):
         tx.auth_code, tx.terminal_reference = payment.auth_code, payment.terminal_reference
         tx.response_code, tx.system_id = payment.response_code, payment.system_id
         tx.payment_details = payment.details
+        tx.screen_title, tx.instruction = payment.title, payment.instruction
 
 
 def _log(tx: Transaction, message: str, *args) -> None:

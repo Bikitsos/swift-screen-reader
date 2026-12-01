@@ -157,50 +157,77 @@ results[]        "The Response from POS"
 
 ## Unified response codes
 
-Approved (show "Transaction successful", then press the POS button):
+The source of truth is `CODES` in `src/swift_screen_reader/jcc.py`; this table is generated from it.
+Only approval codes count as paid. Codes that mean success for another operation (handshake, close batch,
+PAN capture, admin), `ZZ` and any code not in the list are **unknown**: the payment may have gone through, so
+the operator is told to check the terminal and nothing is retried automatically. Partial approval (`04`)
+shows the paid and remaining amounts. Every failure screen also shows `Code xx · Ref <systemId>` for support.
 
-| Code | Meaning |
-| --- | --- |
-| `00` | Online Approved |
-| `01` | Offline Approved |
-| `02` | Already Completed (check: probably a repeated `systemId`) |
-| `04` | **Partial Approval**: less than the full amount was approved. Do **not** treat as fully paid; show the approved amount and ask the operator |
-| `70` / `71` | Online / Offline Approved (Loyalty / Gift) |
-
-Declined or failed (red screen, operator taps):
-
-| Code | Meaning |
-| --- | --- |
-| `10` | Online Declined |
-| `12` / `13` | Offline Declined (not allowed / installments) |
-| `17` | Balance not available |
-| `18` | Handshake declined / host not available |
-| `22` | Chip card removed |
-| `30` | User break (cancelled on the terminal) |
-| `31` | Console timeout |
-| `32` | Card presence timeout / not delivered |
-| `40` | No connection, try again |
-| `72` / `73` | Online / Offline Declined (Loyalty / Gift) |
-| `EC` | Expired card |
-| `NF` | Local card or DCC not allowed |
-| `ZZ` | Unknown error |
-
-Setup or technical problems (log in detail; the message should tell the operator to call support):
-`11` batch status error / **close batch needed**, `16` close batch failed, `19` external MId/TId not available,
-`94` request field format error, `95` SCR slot busy, `96` SCR possibly tampered, `97` SCR disconnected,
-`98` unknown transaction/function or auth code, `99` cashier request format error, `IM` invalid MAC from host,
-`ID` invalid void data, `IS` currency data.
-
-Intermediate / informational: `CA` card accepted (before going online), `50` hold (reset payment result timeout),
-`51` DCC alert, `53` BOC loyalty alert, `54` cashback alert, `05` handshake approved, `06` PAN capture
-succeeded, `07` admin approved (keep alive), `15` close batch succeeded.
+| Code | Outcome | JCC meaning | Operator screen |
+| --- | --- | --- | --- |
+| `00` | approved | Online approved | **Transaction successful** |
+| `01` | approved | Offline approved | **Transaction successful** |
+| `70` | approved | Online approved (loyalty/gift) | **Transaction successful** |
+| `71` | approved | Offline approved (loyalty/gift) | **Transaction successful** |
+| `04` | partial | Partial approval | **Partially paid** |
+| `10` | declined | Declined by the card issuer | **Card declined**: Ask the customer for another card or another way to pay. Nothing was charged. |
+| `12` | declined | Offline declined (not allowed) | **Card declined**: Ask the customer for another card or another way to pay. Nothing was charged. |
+| `13` | declined | Offline declined (installments) | **Card declined**: Ask the customer for another card or another way to pay. Nothing was charged. |
+| `17` | declined | Balance not available | **Card declined**: Ask the customer for another card or another way to pay. Nothing was charged. |
+| `20` | declined | Magnetic stripe not allowed | **Use the card's chip**: Insert the card (chip) or tap it, instead of swiping. Nothing was charged; try again. |
+| `21` | declined | Card number does not match | **Card declined**: Ask the customer for another card or another way to pay. Nothing was charged. |
+| `22` | declined | Chip card removed too early | **Card removed too early**: Insert the card again and leave it in until the terminal says so. Nothing was charged; try again. |
+| `30` | declined | Cancelled on the terminal | **Payment cancelled**: The payment was cancelled on the card terminal. Nothing was charged. |
+| `31` | declined | Terminal timeout | **Payment timed out**: Nothing was charged. Try the payment again. |
+| `32` | declined | No card presented in time | **No card presented**: The customer did not present a card in time. Nothing was charged; try again. |
+| `72` | declined | Online declined (loyalty/gift) | **Card declined**: Ask the customer for another card or another way to pay. Nothing was charged. |
+| `73` | declined | Offline declined (loyalty/gift) | **Card declined**: Ask the customer for another card or another way to pay. Nothing was charged. |
+| `81` | declined | Loyalty card not accepted | **Card not accepted**: Ask the customer for another card or another way to pay. Nothing was charged. |
+| `90` | declined | Terminal returned to its menu | **Payment cancelled**: The card terminal left the payment (menu). Nothing was charged; try again. |
+| `95` | declined | Card reader busy / card still inserted | **Card reader busy**: Remove any card from the terminal, then try again. Nothing was charged. |
+| `EC` | declined | Expired card | **Card expired**: Ask the customer for another card or another way to pay. Nothing was charged. |
+| `NF` | declined | Local card or currency conversion not allowed | **Card not accepted**: Ask the customer for another card or another way to pay. Nothing was charged. |
+| `11` | error | Batch must be closed | **Card terminal needs end of day**: The terminal's batch must be closed (end of day) before it takes payments. Nothing was charged. A manager should close the batch on the terminal. |
+| `14` | error | No matching transaction / already voided | **Payment request rejected**: Nothing was charged. Use another way to pay and call JCC support. |
+| `16` | error | Close batch failed | **Card terminal problem**: Nothing was charged. A manager should check the card terminal and the JCC settings. |
+| `18` | error | Bank host not available | **Bank not reachable**: The terminal could not reach the bank. Nothing was charged. Try again in a moment, or use another way to pay. |
+| `19` | error | Merchant or terminal id not available | **Card terminal not set up**: Nothing was charged. A manager should check the card terminal and the JCC settings. |
+| `27` | error | Cashback amount exceeded | **Payment request rejected**: Nothing was charged. Use another way to pay and call JCC support. |
+| `28` | error | Cashback not allowed | **Payment request rejected**: Nothing was charged. Use another way to pay and call JCC support. |
+| `29` | error | Cashback not supported | **Payment request rejected**: Nothing was charged. Use another way to pay and call JCC support. |
+| `40` | error | No connection | **No connection**: The card terminal has no connection. Nothing was charged. Check its network and try again. |
+| `80` | error | Invalid loyalty flag | **Payment request rejected**: Nothing was charged. Use another way to pay and call JCC support. |
+| `94` | error | Request field format error | **Payment request rejected**: Nothing was charged. Use another way to pay and call JCC support. |
+| `96` | error | Card reader possibly tampered | **Card terminal security alert**: Stop using this card terminal and call JCC support. Nothing was charged. |
+| `97` | error | Card reader disconnected | **Card reader disconnected**: Check the card terminal's cables and power, then try again. Nothing was charged. If it keeps happening, call JCC support. |
+| `98` | error | Unknown transaction or auth code | **Payment request rejected**: Nothing was charged. Use another way to pay and call JCC support. |
+| `99` | error | Cashier request format error | **Payment request rejected**: Nothing was charged. Use another way to pay and call JCC support. |
+| `ID` | error | Invalid transaction data | **Payment request rejected**: Nothing was charged. Use another way to pay and call JCC support. |
+| `IM` | error | Invalid security code (MAC) from the bank | **Card terminal problem**: Nothing was charged. Use another way to pay and call JCC support. |
+| `IS` | error | Currency data error | **Payment request rejected**: Nothing was charged. A manager should check the card terminal and the JCC settings. |
+| `02` | unknown | Already completed | **Payment status unknown**: Check the card terminal: if it shows the payment as approved, finish the sale on the POS. Do not charge again. Home → Check payment again asks JCC later. |
+| `05` | unknown | Handshake approved (not a payment answer) | **Payment status unknown**: Check the card terminal: if it shows the payment as approved, finish the sale on the POS. Do not charge again. Home → Check payment again asks JCC later. |
+| `06` | unknown | Card number captured (not a payment answer) | **Payment status unknown**: Check the card terminal: if it shows the payment as approved, finish the sale on the POS. Do not charge again. Home → Check payment again asks JCC later. |
+| `07` | unknown | Admin approved (not a payment answer) | **Payment status unknown**: Check the card terminal: if it shows the payment as approved, finish the sale on the POS. Do not charge again. Home → Check payment again asks JCC later. |
+| `15` | unknown | Close batch succeeded (not a payment answer) | **Payment status unknown**: Check the card terminal: if it shows the payment as approved, finish the sale on the POS. Do not charge again. Home → Check payment again asks JCC later. |
+| `50` | unknown | Hold: payment result timeout | **Payment status unknown**: Check the card terminal: if it shows the payment as approved, finish the sale on the POS. Do not charge again. Home → Check payment again asks JCC later. |
+| `51` | unknown | Currency conversion (DCC) alert | **Payment status unknown**: Check the card terminal: if it shows the payment as approved, finish the sale on the POS. Do not charge again. Home → Check payment again asks JCC later. |
+| `53` | unknown | BOC loyalty alert | **Payment status unknown**: Check the card terminal: if it shows the payment as approved, finish the sale on the POS. Do not charge again. Home → Check payment again asks JCC later. |
+| `54` | unknown | Cashback alert | **Payment status unknown**: Check the card terminal: if it shows the payment as approved, finish the sale on the POS. Do not charge again. Home → Check payment again asks JCC later. |
+| `CA` | unknown | Card accepted, no final answer | **Payment status unknown**: Check the card terminal: if it shows the payment as approved, finish the sale on the POS. Do not charge again. Home → Check payment again asks JCC later. |
+| `ZZ` | unknown | Unknown error on the terminal | **Payment status unknown**: Check the card terminal: if it shows the payment as approved, finish the sale on the POS. Do not charge again. Home → Check payment again asks JCC later. |
 
 ## HTTP errors
 
-- `400`: validation, e.g. `{"SystemId": ["The SystemId field is required."]}`. Show the field messages
-- `404`: e.g. `{"TerminalId": ["TerminalId was not found or you do not have the authority to access it."]}`
-- `401` / `403`: wrong AppId/AppSecret or signature
-- `500`: `"Inernal server error"` (sic)
+| HTTP | Example | App outcome and screen |
+| --- | --- | --- |
+| `400` | `{"SystemId": ["The SystemId field is required."]}` | failed, **Payment request rejected** (a manager checks the settings); nothing charged |
+| `404` | `{"TerminalId": ["TerminalId was not found or you do not have the authority to access it."]}` | failed, **Payment request rejected** |
+| `401` / `403` | wrong AppId/AppSecret or signature | failed, **Card payments not set up** (check App Id and secret) |
+| `500` (on a payment) | `"Inernal server error"` (sic) | **unknown**: the server may have failed after passing the payment on |
+| no connection before sending | DNS failure, connection refused | failed, **No connection to JCC**; nothing charged |
+| connection lost / no answer after sending | timeout, reset | **unknown**, re-checkable when a transaction id was received |
+| settings incomplete | no App Id, secret or 12-digit Terminal Id | failed, **Card payments not set up**; nothing is sent |
 
 ## Status (2026-12-01): implemented
 

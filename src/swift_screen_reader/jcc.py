@@ -38,30 +38,102 @@ ISO_CURRENCY = {"EUR": "978", "USD": "840", "GBP": "826"}
 SENSITIVE = {"track2Data", "pinValue", "panEncrypted", "expiryDate", "cardholderName", "cvmResults", "tokenNo"}
 PLACEHOLDER_TEXTS = {"response text message", "error code"}
 
-APPROVED_CODES = {"00", "01", "70", "71"}
-PARTIAL_CODES = {"04"}
-# Not a final answer: the terminal or host has to be checked.
-UNCLEAR_CODES = {"02", "CA", "50", "51", "53", "54"}
-RESPONSE_CODES = {
-    "00": "Online approved", "01": "Offline approved", "02": "Already completed", "04": "Partial approval",
-    "05": "Handshake approved", "06": "PAN capture succeeded", "07": "Admin approved",
-    "10": "Declined", "11": "Batch status error: the batch must be closed",
-    "12": "Offline declined (not allowed)", "13": "Offline declined (installments)",
-    "14": "No transaction match / already voided", "15": "Close batch succeeded", "16": "Close batch failed",
-    "17": "Balance not available", "18": "Host not available", "19": "External MId/TId not available",
-    "20": "Magnetic card not allowed", "21": "Card number does not match", "22": "Chip card removed",
-    "27": "Cashback amount exceeded", "28": "Cashback not allowed", "29": "Cashback not supported",
-    "30": "Cancelled on the terminal", "31": "Terminal timeout", "32": "No card presented in time",
-    "40": "No connection, please try again", "50": "Hold: reset payment result timeout", "51": "DCC alert",
-    "53": "BOC loyalty alert", "54": "Cashback alert", "70": "Online approved (loyalty/gift)",
-    "71": "Offline approved (loyalty/gift)", "72": "Online declined (loyalty/gift)",
-    "73": "Offline declined (loyalty/gift)", "80": "Invalid loyalty flag", "81": "Loyalty card not accepted",
-    "90": "System menu return", "94": "Request format error", "95": "Card reader busy",
-    "96": "Card reader possibly tampered", "97": "Card reader disconnected", "98": "Unknown transaction or auth code",
-    "99": "Cashier request format error", "CA": "Card accepted", "EC": "Expired card",
-    "ID": "Invalid transaction data", "IM": "Invalid MAC from host", "IS": "Currency data error",
-    "NF": "Local card or DCC not allowed", "ZZ": "Unknown error",
+APPROVED, PARTIAL, DECLINED, ERROR, UNKNOWN = "approved", "partial", "declined", "error", "unknown"
+
+# Operator instructions shared by several codes.
+_OTHER_CARD = "Ask the customer for another card or another way to pay. Nothing was charged."
+_RETRY = "Nothing was charged. Try the payment again."
+_CHECK = ("Check the card terminal: if it shows the payment as approved, finish the sale on the POS. "
+          "Do not charge again. Home \u2192 Check payment again asks JCC later.")
+_SUPPORT = "Nothing was charged. Use another way to pay and call JCC support."
+_MANAGER = "Nothing was charged. A manager should check the card terminal and the JCC settings."
+
+# Every JCC unified response code: (outcome, JCC's meaning, operator title, operator instruction).
+# A payment is only "approved" on an approval code; codes that mean success for another operation
+# (handshake, close batch, ...) and anything unexpected count as "unknown", never as "failed", so a
+# payment that may have gone through is not charged twice.
+CODES: dict[str, tuple[str, str, str, str]] = {
+    "00": (APPROVED, "Online approved", "Transaction successful", ""),
+    "01": (APPROVED, "Offline approved", "Transaction successful", ""),
+    "70": (APPROVED, "Online approved (loyalty/gift)", "Transaction successful", ""),
+    "71": (APPROVED, "Offline approved (loyalty/gift)", "Transaction successful", ""),
+    "04": (PARTIAL, "Partial approval", "Partially paid", ""),  # instruction built with the amounts
+
+    "10": (DECLINED, "Declined by the card issuer", "Card declined", _OTHER_CARD),
+    "12": (DECLINED, "Offline declined (not allowed)", "Card declined", _OTHER_CARD),
+    "13": (DECLINED, "Offline declined (installments)", "Card declined", _OTHER_CARD),
+    "17": (DECLINED, "Balance not available", "Card declined", _OTHER_CARD),
+    "20": (DECLINED, "Magnetic stripe not allowed", "Use the card's chip",
+           "Insert the card (chip) or tap it, instead of swiping. Nothing was charged; try again."),
+    "21": (DECLINED, "Card number does not match", "Card declined", _OTHER_CARD),
+    "22": (DECLINED, "Chip card removed too early", "Card removed too early",
+           "Insert the card again and leave it in until the terminal says so. Nothing was charged; try again."),
+    "30": (DECLINED, "Cancelled on the terminal", "Payment cancelled",
+           "The payment was cancelled on the card terminal. Nothing was charged."),
+    "31": (DECLINED, "Terminal timeout", "Payment timed out", _RETRY),
+    "32": (DECLINED, "No card presented in time", "No card presented",
+           "The customer did not present a card in time. Nothing was charged; try again."),
+    "72": (DECLINED, "Online declined (loyalty/gift)", "Card declined", _OTHER_CARD),
+    "73": (DECLINED, "Offline declined (loyalty/gift)", "Card declined", _OTHER_CARD),
+    "81": (DECLINED, "Loyalty card not accepted", "Card not accepted", _OTHER_CARD),
+    "90": (DECLINED, "Terminal returned to its menu", "Payment cancelled",
+           "The card terminal left the payment (menu). Nothing was charged; try again."),
+    "95": (DECLINED, "Card reader busy / card still inserted", "Card reader busy",
+           "Remove any card from the terminal, then try again. Nothing was charged."),
+    "EC": (DECLINED, "Expired card", "Card expired", _OTHER_CARD),
+    "NF": (DECLINED, "Local card or currency conversion not allowed", "Card not accepted", _OTHER_CARD),
+
+    "18": (ERROR, "Bank host not available", "Bank not reachable",
+           "The terminal could not reach the bank. Nothing was charged. Try again in a moment, or use another "
+           "way to pay."),
+    "40": (ERROR, "No connection", "No connection",
+           "The card terminal has no connection. Nothing was charged. Check its network and try again."),
+    "11": (ERROR, "Batch must be closed", "Card terminal needs end of day",
+           "The terminal's batch must be closed (end of day) before it takes payments. Nothing was charged. "
+           "A manager should close the batch on the terminal."),
+    "16": (ERROR, "Close batch failed", "Card terminal problem", _MANAGER),
+    "19": (ERROR, "Merchant or terminal id not available", "Card terminal not set up", _MANAGER),
+    "96": (ERROR, "Card reader possibly tampered", "Card terminal security alert",
+           "Stop using this card terminal and call JCC support. Nothing was charged."),
+    "97": (ERROR, "Card reader disconnected", "Card reader disconnected",
+           "Check the card terminal's cables and power, then try again. Nothing was charged. If it keeps "
+           "happening, call JCC support."),
+    "IM": (ERROR, "Invalid security code (MAC) from the bank", "Card terminal problem", _SUPPORT),
+    "94": (ERROR, "Request field format error", "Payment request rejected", _SUPPORT),
+    "99": (ERROR, "Cashier request format error", "Payment request rejected", _SUPPORT),
+    "98": (ERROR, "Unknown transaction or auth code", "Payment request rejected", _SUPPORT),
+    "IS": (ERROR, "Currency data error", "Payment request rejected", _MANAGER),
+    "ID": (ERROR, "Invalid transaction data", "Payment request rejected", _SUPPORT),
+    "14": (ERROR, "No matching transaction / already voided", "Payment request rejected", _SUPPORT),
+    "27": (ERROR, "Cashback amount exceeded", "Payment request rejected", _SUPPORT),
+    "28": (ERROR, "Cashback not allowed", "Payment request rejected", _SUPPORT),
+    "29": (ERROR, "Cashback not supported", "Payment request rejected", _SUPPORT),
+    "80": (ERROR, "Invalid loyalty flag", "Payment request rejected", _SUPPORT),
+
+    "02": (UNKNOWN, "Already completed", "Payment status unknown", _CHECK),
+    "CA": (UNKNOWN, "Card accepted, no final answer", "Payment status unknown", _CHECK),
+    "50": (UNKNOWN, "Hold: payment result timeout", "Payment status unknown", _CHECK),
+    "51": (UNKNOWN, "Currency conversion (DCC) alert", "Payment status unknown", _CHECK),
+    "53": (UNKNOWN, "BOC loyalty alert", "Payment status unknown", _CHECK),
+    "54": (UNKNOWN, "Cashback alert", "Payment status unknown", _CHECK),
+    "05": (UNKNOWN, "Handshake approved (not a payment answer)", "Payment status unknown", _CHECK),
+    "06": (UNKNOWN, "Card number captured (not a payment answer)", "Payment status unknown", _CHECK),
+    "07": (UNKNOWN, "Admin approved (not a payment answer)", "Payment status unknown", _CHECK),
+    "15": (UNKNOWN, "Close batch succeeded (not a payment answer)", "Payment status unknown", _CHECK),
+    "ZZ": (UNKNOWN, "Unknown error on the terminal", "Payment status unknown", _CHECK),
 }
+RESPONSE_CODES = {code: meaning for code, (_, meaning, _, _) in CODES.items()}
+
+# Problems before or around the request, not answered by the terminal.
+NOT_SET_UP = ("Card payments not set up", "Nothing was charged. A manager should complete the JCC settings on the "
+              "Payment page.")
+LOGIN_REFUSED = ("Card payments not set up", "JCC refused the login. Nothing was charged. A manager should check "
+                 "the App Id and App secret on the Payment page.")
+REQUEST_REJECTED = ("Payment request rejected", "JCC rejected the request. Nothing was charged. A manager should check "
+                    "the JCC settings (Terminal Id) on the Payment page.")
+SERVICE_PROBLEM = ("JCC service problem", "Nothing was charged. Try again; if it keeps happening, use another way to pay.")
+NO_CONNECTION = ("No connection to JCC", "Nothing was charged. Check this PC's internet connection and try again.")
+NO_ANSWER = ("Payment status unknown", _CHECK)
 
 
 class JccError(Exception):
@@ -98,7 +170,11 @@ class JccConfig:
 
 @dataclass
 class JccOutcome:
-    """Result of a payment: kind is approved / partial / declined / error / unknown."""
+    """Result of a payment: kind is approved / partial / declined / error / unknown.
+
+    `message` is the technical description (log, .json, Home page); `title` and `instruction` are what the
+    operator sees on the payment screen.
+    """
 
     kind: str
     message: str
@@ -107,6 +183,12 @@ class JccOutcome:
     response_code: str = ""
     auth_code: str = ""
     details: dict = field(default_factory=dict)
+    title: str = ""
+    instruction: str = ""
+
+
+def _outcome(kind: str, message: str, screen: tuple[str, str], system_id: str = "", transaction_id: str = "") -> JccOutcome:
+    return JccOutcome(kind, message, transaction_id, system_id, title=screen[0], instruction=screen[1])
 
 
 # -- signing ------------------------------------------------------------------------
@@ -211,18 +293,23 @@ class JccClient:
         try:
             status, data = self.request("POST", "/Transaction/NewTransaction", body=body, timeout=REQUEST_TIMEOUT)
         except JccError as exc:
-            kind = "unknown" if exc.sent else "error"
-            note = " The payment may have gone through: check the card terminal." if exc.sent else ""
-            return JccOutcome(kind, f"{exc}.{note}", system_id=system_id)
+            if exc.sent:
+                return _outcome(UNKNOWN, f"{exc}; the payment may have reached the terminal", NO_ANSWER, system_id)
+            return _outcome(ERROR, str(exc), NO_CONNECTION, system_id)
         if status == 200:
             return interpret(data, system_id)
+        if status in (401, 403):
+            return _outcome(ERROR, _http_message(status, data), LOGIN_REFUSED, system_id)
+        if status in (400, 404):
+            return _outcome(ERROR, _http_message(status, data), REQUEST_REJECTED, system_id)
         if status != 202:
-            return JccOutcome("error", _http_message(status, data), system_id=system_id)
+            # A server error can happen after the payment was passed to the terminal.
+            return _outcome(UNKNOWN, _http_message(status, data), NO_ANSWER, system_id)
 
         transaction_id = data.get("id", "") if isinstance(data, dict) else ""
         logging.info("JCC: waiting for the terminal (transaction %s)", transaction_id)
         if not transaction_id:
-            return JccOutcome("unknown", "JCC accepted the payment but sent no transaction id.", system_id=system_id)
+            return _outcome(UNKNOWN, "JCC accepted the payment but sent no transaction id", NO_ANSWER, system_id)
         return self.wait(transaction_id, system_id, cancelled)
 
     def wait(self, transaction_id: str, system_id: str = "", cancelled: threading.Event | None = None,
@@ -246,25 +333,24 @@ class JccClient:
             if status != 202:
                 last_problem = _http_message(status, data)
         why = f" (last problem: {last_problem})" if last_problem else ""
-        return JccOutcome("unknown", f"No answer from the card terminal in time{why}. Check the terminal; "
-                                     "the payment can be checked again later.",
-                          transaction_id=transaction_id, system_id=system_id)
+        return _outcome(UNKNOWN, f"No answer from the card terminal in time{why}", NO_ANSWER, system_id, transaction_id)
 
 
 def interpret(data: object, system_id: str = "") -> JccOutcome:
     """Map a TransactionCreated response to an outcome."""
     if not isinstance(data, dict):
-        return JccOutcome("unknown", "JCC sent an unreadable answer.", system_id=system_id)
+        return _outcome(UNKNOWN, "JCC sent an unreadable answer", NO_ANSWER, system_id)
     results = data.get("results") or []
     transaction_id = data.get("id", "")
     if not results:
-        return JccOutcome("unknown", "JCC sent no terminal result.", transaction_id, system_id)
+        return _outcome(UNKNOWN, "JCC sent no terminal result", NO_ANSWER, system_id, transaction_id)
     result = results[-1]
     response = dict(result.get("transactionResponse") or {})
     for key in SENSITIVE:
         response.pop(key, None)
     code = str(result.get("responseCode") or response.get("responseCode") or "").strip().upper()
-    text = RESPONSE_CODES.get(code, f"Response code {code or '?'}")
+    kind, text, title, instruction = CODES.get(
+        code, (UNKNOWN, f"Unrecognised response code {code or '(none)'}", NO_ANSWER[0], NO_ANSWER[1]))
     terminal_text = (response.get("responseTextMessage") or result.get("errorCode") or "").strip()
     if terminal_text.lower() in PLACEHOLDER_TEXTS:
         terminal_text = ""  # the test environment's dummy responses fill in field names
@@ -277,19 +363,12 @@ def interpret(data: object, system_id: str = "") -> JccOutcome:
                                         "accountNumber", "dateTime", "transactionReceiptTicket", "hostResponse")
            if response.get(k) not in (None, "")},
     }
-    if code in APPROVED_CODES:
-        kind = "approved"
-    elif code in PARTIAL_CODES:
-        kind = "partial"
+    if kind == PARTIAL:
         paid = cents_to_amount(response.get("finalAmount"))
         message = f"Partial approval: only {paid if paid is not None else 'part of the amount'} was paid"
-    elif code in UNCLEAR_CODES:
-        kind = "unknown"
-        message += ". Check the card terminal."
-    else:
-        kind = "declined" if code in {"10", "12", "13", "17", "22", "30", "31", "32", "72", "73", "EC", "NF"} else "error"
-    auth = (response.get("authCode") or "") if kind in ("approved", "partial") else ""
-    return JccOutcome(kind, message, transaction_id, system_id or str(result.get("systemId", "")), code, auth, details)
+    auth = (response.get("authCode") or "") if kind in (APPROVED, PARTIAL) else ""
+    return JccOutcome(kind, message, transaction_id, system_id or str(result.get("systemId", "")), code, auth, details,
+                      title, instruction)
 
 
 def cents_to_amount(value: object) -> Decimal | None:
