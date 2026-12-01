@@ -1,0 +1,3889 @@
+{
+  "openapi": "3.0.4",
+  "info": {
+    "title": "JCC Cloud ECR API",
+    "description": "A Web API for managing transactions on POSs connected over the Coloud ECR solution",
+    "version": "v1"
+  },
+  "servers": [
+    {
+      "url": "https://devapihub.test-jcc.com.cy/ecrms/api/v1"
+    }
+  ],
+  "paths": {
+    "/AppSecrets/AddSecret": {
+      "put": {
+        "tags": [
+          "AppSecrets"
+        ],
+        "summary": "AddSecret",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyVaultSecretVM"
+              },
+              "examples": {
+                "Master Chain or Chain Id": {
+                  "value": {
+                    "appId": "123456",
+                    "appSecret": "NEY3MjY3QjYtNjU2RS00MzYwLUI3MTAtRTExQTdGMDNGRDRF"
+                  }
+                },
+                "Merchant Id": {
+                  "value": {
+                    "appId": "4567891",
+                    "appSecret": "ODdCMDNBOEEtMTM3My00Qjg0LTkzQTktNjM4RTFCRTJCQUI0"
+                  }
+                },
+                "Outlet Id": {
+                  "value": {
+                    "appId": "4567891987",
+                    "appSecret": "MEJDQjk1RDEtN0QzRS00OThDLTlCOUUtRDJCNkM1NzQwNjMz"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "If body is null or have validation issues",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "SystemId": [
+                    "The SystemId field is required."
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "If any of the parameters values defined are not found within the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "TerminalId": [
+                    "TerminalId was not found or you do not have the authority to access it."
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Any exception with in the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Inernal server error"
+              }
+            }
+          },
+          "200": {
+            "description": "The secret has been added to the KeyVault"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/AppSecrets/GetSecret": {
+      "get": {
+        "tags": [
+          "AppSecrets"
+        ],
+        "summary": "GetSecret",
+        "parameters": [
+          {
+            "name": "appId",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "If body is null or have validation issues",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "SystemId": [
+                    "The SystemId field is required."
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "If any of the parameters values defined are not found within the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "TerminalId": [
+                    "TerminalId was not found or you do not have the authority to access it."
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Any exception with in the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Inernal server error"
+              }
+            }
+          },
+          "200": {
+            "description": "The app secret"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/AppSecrets/UpdateSecret": {
+      "post": {
+        "tags": [
+          "AppSecrets"
+        ],
+        "summary": "UpdateSecret",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeyVaultSecretVM"
+              },
+              "examples": {
+                "Master Chain or Chain Id": {
+                  "value": {
+                    "appId": "123456",
+                    "appSecret": "NEY3MjY3QjYtNjU2RS00MzYwLUI3MTAtRTExQTdGMDNGRDRF"
+                  }
+                },
+                "Merchant Id": {
+                  "value": {
+                    "appId": "4567891",
+                    "appSecret": "ODdCMDNBOEEtMTM3My00Qjg0LTkzQTktNjM4RTFCRTJCQUI0"
+                  }
+                },
+                "Outlet Id": {
+                  "value": {
+                    "appId": "4567891987",
+                    "appSecret": "MEJDQjk1RDEtN0QzRS00OThDLTlCOUUtRDJCNkM1NzQwNjMz"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "If body is null or have validation issues",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "SystemId": [
+                    "The SystemId field is required."
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "If any of the parameters values defined are not found within the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "TerminalId": [
+                    "TerminalId was not found or you do not have the authority to access it."
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Any exception with in the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Inernal server error"
+              }
+            }
+          },
+          "200": {
+            "description": "The secret has been added to the KeyVault"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/AppSecrets/DeleteSecret": {
+      "delete": {
+        "tags": [
+          "AppSecrets"
+        ],
+        "summary": "DeleteSecret",
+        "parameters": [
+          {
+            "name": "appId",
+            "in": "query",
+            "description": "",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "If body is null or have validation issues",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "SystemId": [
+                    "The SystemId field is required."
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "If any of the parameters values defined are not found within the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "TerminalId": [
+                    "TerminalId was not found or you do not have the authority to access it."
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Any exception with in the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Inernal server error"
+              }
+            }
+          },
+          "200": {
+            "description": "The app secret deleted"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/Health/Get": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Checks the health of the system",
+        "responses": {
+          "400": {
+            "description": "If body is null or have validation issues",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "SystemId": [
+                    "The SystemId field is required."
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "If any of the parameters values defined are not found within the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "TerminalId": [
+                    "TerminalId was not found or you do not have the authority to access it."
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Any exception with in the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Inernal server error"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/Health/StartNewTransactionContinuousLoadTest": {
+      "post": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Starts a continuous HTTP load test against the real `NewTransaction` endpoint (M:ECR.Api.Controllers.TransactionController.NewTransaction(ECR.Core.Models.Requests.NewTransaction)).\n\n\nSpins up threadCount (default 6) dedicated worker threads. Each thread builds a fully HMAC-signed\nHTTP request, POSTs it to the NewTransaction endpoint, waits for the response, and immediately repeats. This continues\nindefinitely until M:ECR.API.Controllers.HealthController.StopNewTransactionContinuousLoadTest is called.\n\n\nIntended only to validate thread-safety of the ServiceBus pending message collections under sustained, real HTTP concurrent load. Not for production use.",
+        "parameters": [
+          {
+            "name": "terminalIds",
+            "in": "query",
+            "description": "Comma seperated string. The terminal IDs to be used in the cloned transactions. Each thread will randomly select one of these for each request.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "appId",
+            "in": "query",
+            "description": "The AppId whose secret (registered via AppSecrets/KeyVault) will be used to sign each request with HMAC.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "baseUrl",
+            "in": "query",
+            "description": "The base URL of this API (e.g. https://localhost:5001) used to build the target request. If omitted, the current request's scheme/host is used.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "threadCount",
+            "in": "query",
+            "description": "The amount of dedicated worker threads that will loop indefinitely. Defaults to 6",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 6
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "The transaction template to be cloned and sent repeatedly.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTransaction"
+              },
+              "examples": {
+                "Payment": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": true,
+                    "terminalId": "123456789123",
+                    "transactionType": "Payment",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": 900.0,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": null,
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "PurchaseWithInstallments": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "PurchaseWithInstallments",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": 15000.0,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": null,
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": 3,
+                      "firstInstallmentDate": "05102024",
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "PreAuth": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "PreAuth",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": 2000.0,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": "0F1903",
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": null,
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "OfflineSale": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "OfflineSale",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": 2000.0,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": "0F1903",
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": null,
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "Refund": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "Refund",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": 460.0,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": "optional_pass",
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "Void": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "Void",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": 460.0,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": 1234,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": "optional_pass",
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "Reversal": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "Reversal",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": null,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": 1234,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": "optional_pass",
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "CloseBatch": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "CloseBatch",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": null,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": "optional_pass",
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "PrintReceipt": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "PrintReceipt",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": null,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": "content_to_be_printed_according_to_each_protocol_documentation",
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": null,
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "Completion": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "Completion",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": 1400.0,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": "0F1903",
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": null,
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "GetTotals": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "GetTotals",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": null,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": null,
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "VoidPreAuth": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "VoidPreAuth",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": null,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": 1234,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": "optional_pass",
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "AccountVerification": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "AccountVerification",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": null,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": null,
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "If body is null or have validation issues",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "SystemId": [
+                    "The SystemId field is required."
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "If any of the parameters values defined are not found within the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "TerminalId": [
+                    "TerminalId was not found or you do not have the authority to access it."
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Any exception with in the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Inernal server error"
+              }
+            }
+          },
+          "200": {
+            "description": "The continuous load test has been started"
+          },
+          "409": {
+            "description": "A continuous load test is already running"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/Health/GetNewTransactionContinuousLoadTestStatus": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Returns the current status/counters of the continuous HTTP load test.",
+        "responses": {
+          "400": {
+            "description": "If body is null or have validation issues",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "SystemId": [
+                    "The SystemId field is required."
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "If any of the parameters values defined are not found within the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "TerminalId": [
+                    "TerminalId was not found or you do not have the authority to access it."
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Any exception with in the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Inernal server error"
+              }
+            }
+          },
+          "200": {
+            "description": "The current status of the continuous load test"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/Health/StopNewTransactionContinuousLoadTest": {
+      "post": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Stops the continuous HTTP load test previously started with M:ECR.API.Controllers.HealthController.StartNewTransactionContinuousLoadTest(ECR.Core.Models.Requests.NewTransaction,System.String,System.String,System.String,System.Int32).",
+        "responses": {
+          "400": {
+            "description": "If body is null or have validation issues",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "SystemId": [
+                    "The SystemId field is required."
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "If any of the parameters values defined are not found within the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "TerminalId": [
+                    "TerminalId was not found or you do not have the authority to access it."
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Any exception with in the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Inernal server error"
+              }
+            }
+          },
+          "200": {
+            "description": "The continuous load test has been stopped"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/Merchant/GetActiveTerminals": {
+      "get": {
+        "tags": [
+          "Merchant"
+        ],
+        "summary": "Get all user's active terminals",
+        "responses": {
+          "400": {
+            "description": "If body is null or have validation issues",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "SystemId": [
+                    "The SystemId field is required."
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "If any of the parameters values defined are not found within the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "TerminalId": [
+                    "TerminalId was not found or you do not have the authority to access it."
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Any exception with in the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Inernal server error"
+              }
+            }
+          },
+          "200": {
+            "description": "Returns the list of all user's active terminals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ActivePOS"
+                  }
+                },
+                "example": [
+                  {
+                    "terminalId": "123456789123",
+                    "replacedΤerminalId": null
+                  },
+                  {
+                    "terminalId": "123456789124",
+                    "replacedΤerminalId": "123456789125"
+                  },
+                  {
+                    "terminalId": "123456789128",
+                    "replacedΤerminalId": "123456789139"
+                  }
+                ]
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/Transaction/NewTransaction": {
+      "post": {
+        "tags": [
+          "Transaction"
+        ],
+        "summary": "Creates a new POS transaction.\n\n\nThe timeout between each POS request is 180 seconds, in the cases were the POS has not yet responded for the previous transaction request",
+        "requestBody": {
+          "description": "",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewTransaction"
+              },
+              "examples": {
+                "Payment": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": true,
+                    "terminalId": "123456789123",
+                    "transactionType": "Payment",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": 900.0,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": null,
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "PurchaseWithInstallments": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "PurchaseWithInstallments",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": 15000.0,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": null,
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": 3,
+                      "firstInstallmentDate": "05102024",
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "PreAuth": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "PreAuth",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": 2000.0,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": "0F1903",
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": null,
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "OfflineSale": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "OfflineSale",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": 2000.0,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": "0F1903",
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": null,
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "Refund": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "Refund",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": 460.0,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": "optional_pass",
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "Void": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "Void",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": 460.0,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": 1234,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": "optional_pass",
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "Reversal": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "Reversal",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": null,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": 1234,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": "optional_pass",
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "CloseBatch": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "CloseBatch",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": null,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": "optional_pass",
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "PrintReceipt": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "PrintReceipt",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": null,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": "content_to_be_printed_according_to_each_protocol_documentation",
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": null,
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "Completion": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "Completion",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": 1400.0,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": "0F1903",
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": null,
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "GetTotals": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "GetTotals",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": null,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": null,
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "VoidPreAuth": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "VoidPreAuth",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": null,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": 1234,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": "optional_pass",
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                },
+                "AccountVerification": {
+                  "value": {
+                    "systemId": "123",
+                    "runAsync": false,
+                    "terminalId": "123456789123",
+                    "transactionType": "AccountVerification",
+                    "callbackURL": null,
+                    "callbackErrorNotificationsEmailAddress": null,
+                    "callbackErrorNotificationsEmailSubject": null,
+                    "posSimRespType": null,
+                    "payload": {
+                      "amount": null,
+                      "tipAmount": null,
+                      "cashBackAmount": null,
+                      "origReferNumber": null,
+                      "authNo": null,
+                      "roomNo": null,
+                      "checkOutDate": null,
+                      "extTerminalId": null,
+                      "extMerchantId": null,
+                      "receiptContent": null,
+                      "prepareReceiptIndicator": false,
+                      "language": null,
+                      "currencyCode": null,
+                      "cashierId": null,
+                      "returnPanEncrypted": false,
+                      "supplyCvmResult": false,
+                      "bocLoyaltyItems": null,
+                      "password": null,
+                      "messageCode": null,
+                      "messageType": null,
+                      "length": null,
+                      "agreementNumber": null,
+                      "agreementDate": null,
+                      "sessionId": null,
+                      "eacAccountNumber": null,
+                      "eacPhoneNumber": null,
+                      "eacPaymentFlag": null,
+                      "eacBeneficiaryOutlet": null,
+                      "numberOfInstallments": null,
+                      "firstInstallmentDate": null,
+                      "binReceipt": false,
+                      "dccAlertSupport": false,
+                      "tokenNo": null,
+                      "telephoneNo": null,
+                      "emailAddress": null
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "If body is null or have validation issues",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "SystemId": [
+                    "The SystemId field is required."
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "If any of the parameters values defined are not found within the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "TerminalId": [
+                    "TerminalId was not found or you do not have the authority to access it."
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Any exception with in the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Inernal server error"
+              }
+            }
+          },
+          "200": {
+            "description": "Returns the created Transaction along with POS response. Only if the runAsync is false",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionCreated"
+                },
+                "examples": {
+                  "Payment response": {
+                    "value": {
+                      "id": "d1a89c20-0926-4086-b072-cc19650ad1d0",
+                      "systemId": "123",
+                      "terminalId": "123456789123",
+                      "transactionType": "Payment",
+                      "payload": {
+                        "amount": 900.0,
+                        "tipAmount": null,
+                        "cashBackAmount": null,
+                        "origReferNumber": null,
+                        "authNo": null,
+                        "roomNo": null,
+                        "checkOutDate": null,
+                        "extTerminalId": null,
+                        "extMerchantId": null,
+                        "receiptContent": null,
+                        "prepareReceiptIndicator": false,
+                        "language": null,
+                        "currencyCode": null,
+                        "cashierId": null,
+                        "returnPanEncrypted": false,
+                        "supplyCvmResult": false,
+                        "bocLoyaltyItems": null,
+                        "password": null,
+                        "messageCode": null,
+                        "messageType": null,
+                        "length": null,
+                        "agreementNumber": null,
+                        "agreementDate": null,
+                        "sessionId": null,
+                        "eacAccountNumber": null,
+                        "eacPhoneNumber": null,
+                        "eacPaymentFlag": null,
+                        "eacBeneficiaryOutlet": null,
+                        "numberOfInstallments": null,
+                        "firstInstallmentDate": null,
+                        "binReceipt": false,
+                        "dccAlertSupport": false,
+                        "tokenNo": null,
+                        "telephoneNo": null,
+                        "emailAddress": null
+                      },
+                      "results": [
+                        {
+                          "sequenceId": "1",
+                          "systemId": "123",
+                          "transactionType": "Payment",
+                          "responseCode": "00",
+                          "errorCode": null,
+                          "status": "Success",
+                          "transactionResponse": {
+                            "systemId": "123",
+                            "transactionType": "00",
+                            "noInstalments": "00",
+                            "noOfPostdatedMonths": "00",
+                            "terminalNo": "000025901009",
+                            "batchNo": "108",
+                            "responseCode": "00",
+                            "finalAmount": "5",
+                            "loyaltyRedemptionIndicator": null,
+                            "modifiedAmount": null,
+                            "rrnFinancialAuthorization": "011997011997",
+                            "receiptNo": "1997",
+                            "authCode": "003260",
+                            "accountNumber": "4109",
+                            "expiryDate": "2907",
+                            "cardholderName": null,
+                            "dccAmount": "0",
+                            "dccCurrency": null,
+                            "dccExchangeRateMarkUp": "0",
+                            "dccMarkUpPercentage": "0",
+                            "dccExchangeDateOfRate": null,
+                            "responseTextMessage": null,
+                            "cardProduct": "VISA",
+                            "hostResponse": "000",
+                            "firstInstallmentDate": null,
+                            "netAmount": "0",
+                            "transactionReceiptTicket": "JCCLink\n\n0000259-01-0-09  09108\nC.KOUSHIAPPAS LTD       \nLARNACOS AVENUE 122           \nNICOSIA     \nVAT NO.  CY0073034\n08/03/2024  10:22:42\n\n\nAID: A0000000031010\nVista Debit   <1997> \n****-****-****-4109\n\n\nACCOMMODATION\nJCC CONTACTLESS\nROOM NO.:55555\nCHECKOUT DATE:11/11/1111\n\nAMOUNT  EUR5,00\nI ACCEPT THE TRANSACTION\n\nAUTH NO.:003260\nVersions:V26.03-5202-L 1\nMERCHANT COPY\n\n\nJCCLink\n\n0000259-01-0-09  09108\nC.KOUSHIAPPAS LTD       \nLARNACOS AVENUE 122           \nNICOSIA     \nVAT NO.  CY0073034\n08/03/2024  10:22:42\n\n\nAID: A0000000031010\nVista Debit   <1997> \n****-****-****-4109\n\n\nACCOMMODATION\nJCC CONTACTLESS\nROOM NO.:55555\nCHECKOUT DATE:11/11/1111\n\nAMOUNT  0\nAUTH NO.:003260\nVersions:V26.03-5202-L 1\nCARDHOLDER COPY\n\n",
+                            "batchStatus": null,
+                            "currencyCode": "978",
+                            "loyaltyPointsBalance": "0",
+                            "loyaltyTransactionPoint": "0",
+                            "loyaltyTransReferenceNo": "1997",
+                            "panEncrypted": null,
+                            "track2Data": null,
+                            "pinValue": null,
+                            "giftBalance": null,
+                            "giftTransRefNo": "1997",
+                            "cvmResults": null,
+                            "bocLoyaltyItems": null,
+                            "isBOCLoyaltyTransaction": "0",
+                            "bocLoyaltyPointsEarned": null,
+                            "merchantDiscount": null,
+                            "voucherDiscount": null,
+                            "bocRedemptionAmount": null,
+                            "cashbackAmount": "0",
+                            "tokenNo": null,
+                            "dateTime": null,
+                            "entryMode": null,
+                            "posVersion": null,
+                            "merchantName": null,
+                            "address": null,
+                            "postalCode": null,
+                            "vatRegNo": null,
+                            "mcc": null,
+                            "settleTransactionID": null
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "PurchaseWithInstallments response": {
+                    "value": {
+                      "id": "aa339762-30ae-4a29-83b4-0739919d4759",
+                      "systemId": "123",
+                      "terminalId": "123456789123",
+                      "transactionType": "PurchaseWithInstallments",
+                      "payload": {
+                        "amount": 15000.0,
+                        "tipAmount": null,
+                        "cashBackAmount": null,
+                        "origReferNumber": null,
+                        "authNo": null,
+                        "roomNo": null,
+                        "checkOutDate": null,
+                        "extTerminalId": null,
+                        "extMerchantId": null,
+                        "receiptContent": null,
+                        "prepareReceiptIndicator": false,
+                        "language": null,
+                        "currencyCode": null,
+                        "cashierId": null,
+                        "returnPanEncrypted": false,
+                        "supplyCvmResult": false,
+                        "bocLoyaltyItems": null,
+                        "password": null,
+                        "messageCode": null,
+                        "messageType": null,
+                        "length": null,
+                        "agreementNumber": null,
+                        "agreementDate": null,
+                        "sessionId": null,
+                        "eacAccountNumber": null,
+                        "eacPhoneNumber": null,
+                        "eacPaymentFlag": null,
+                        "eacBeneficiaryOutlet": null,
+                        "numberOfInstallments": 3,
+                        "firstInstallmentDate": "05102024",
+                        "binReceipt": false,
+                        "dccAlertSupport": false,
+                        "tokenNo": null,
+                        "telephoneNo": null,
+                        "emailAddress": null
+                      },
+                      "results": [
+                        {
+                          "sequenceId": "1",
+                          "systemId": "123",
+                          "transactionType": "PurchaseWithInstallments",
+                          "responseCode": "00",
+                          "errorCode": null,
+                          "status": "Success",
+                          "transactionResponse": {
+                            "systemId": "123",
+                            "transactionType": "06",
+                            "noInstalments": "03",
+                            "noOfPostdatedMonths": "00",
+                            "terminalNo": "000025901009",
+                            "batchNo": "109",
+                            "responseCode": "00",
+                            "finalAmount": "150",
+                            "loyaltyRedemptionIndicator": null,
+                            "modifiedAmount": null,
+                            "rrnFinancialAuthorization": "012008012008",
+                            "receiptNo": "2008",
+                            "authCode": "0M4298",
+                            "accountNumber": "1933",
+                            "expiryDate": "2503",
+                            "cardholderName": null,
+                            "dccAmount": "0",
+                            "dccCurrency": null,
+                            "dccExchangeRateMarkUp": "0",
+                            "dccMarkUpPercentage": "0",
+                            "dccExchangeDateOfRate": null,
+                            "responseTextMessage": null,
+                            "cardProduct": "VISA",
+                            "hostResponse": "000",
+                            "firstInstallmentDate": "080324",
+                            "netAmount": "0",
+                            "transactionReceiptTicket": "JCCLink\n\n0000259-01-0-09  09109\nC.KOUSHIAPPAS LTD       \nLARNACOS AVENUE 122           \nNICOSIA     \nVAT NO.  CY0073034\n08/03/2024  11:29:15\n\n\nAID: A0000000031010\nVISA Prepaid   <2008> \n****-****-****-1933\n\n\nACCOMMODATION\nROOM NO.:55555\nCHECKOUT DATE:08/03/2024\n\nPAYMENT IN 03 MONTHLY\nINSTALMENTS OF EUR50,00 STARTING\nFROM 08/03/24\n\n???????????????????? ???? 03 ?????????????\n?????? EUR50,00 ???????????????????? ?????\n08/03/24\n\nAMOUNT  EUR150,00\n***VERIFIED BY PIN***\nI ACCEPT THE TRANSACTION\n\nAUTH NO.:0M4298\nVersions:V26.03-5202-CA1\nMERCHANT COPY\n\n\nJCCLink\n\n0000259-01-0-09  09109\nC.KOUSHIAPPAS LTD       \nLARNACOS AVENUE 122           \nNICOSIA     \nVAT NO.  CY0073034\n08/03/2024  11:29:15\n\n\nAID: A0000000031010\nVISA Prepaid   <2008> \n****-****-****-1933\n\n\nACCOMMODATION\nROOM NO.:55555\nCHECKOUT DATE:08/03/2024\n\nPAYMENT IN 03 MONTHLY\nINSTALMENTS OF EUR50,00 STARTING\nFROM 08/03/24\n\n???????????????????? ???? 03 ?????????????\n?????? EUR50,00 ???????????????????? ?????\n08/03/24\n\nAMOUNT  EUR150,00\n***VERIFIED BY PIN***\nAUTH NO.:0M4298\nVersions:V26.03-5202-CA1\nCARDHOLDER COPY\n\n",
+                            "batchStatus": null,
+                            "currencyCode": "978",
+                            "loyaltyPointsBalance": "0",
+                            "loyaltyTransactionPoint": "0",
+                            "loyaltyTransReferenceNo": "2008",
+                            "panEncrypted": null,
+                            "track2Data": null,
+                            "pinValue": null,
+                            "giftBalance": null,
+                            "giftTransRefNo": "2008",
+                            "cvmResults": null,
+                            "bocLoyaltyItems": null,
+                            "isBOCLoyaltyTransaction": "0",
+                            "bocLoyaltyPointsEarned": null,
+                            "merchantDiscount": null,
+                            "voucherDiscount": null,
+                            "bocRedemptionAmount": null,
+                            "cashbackAmount": "0",
+                            "tokenNo": null,
+                            "dateTime": null,
+                            "entryMode": null,
+                            "posVersion": null,
+                            "merchantName": null,
+                            "address": null,
+                            "postalCode": null,
+                            "vatRegNo": null,
+                            "mcc": null,
+                            "settleTransactionID": null
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "PreAuth response": {
+                    "value": {
+                      "id": "c42a304e-b5e1-4fd4-b9d9-061b099ed6e1",
+                      "systemId": "123",
+                      "terminalId": "123456789123",
+                      "transactionType": "PreAuth",
+                      "payload": {
+                        "amount": 2000.0,
+                        "tipAmount": null,
+                        "cashBackAmount": null,
+                        "origReferNumber": null,
+                        "authNo": "0F1903",
+                        "roomNo": null,
+                        "checkOutDate": null,
+                        "extTerminalId": null,
+                        "extMerchantId": null,
+                        "receiptContent": null,
+                        "prepareReceiptIndicator": false,
+                        "language": null,
+                        "currencyCode": null,
+                        "cashierId": null,
+                        "returnPanEncrypted": false,
+                        "supplyCvmResult": false,
+                        "bocLoyaltyItems": null,
+                        "password": null,
+                        "messageCode": null,
+                        "messageType": null,
+                        "length": null,
+                        "agreementNumber": null,
+                        "agreementDate": null,
+                        "sessionId": null,
+                        "eacAccountNumber": null,
+                        "eacPhoneNumber": null,
+                        "eacPaymentFlag": null,
+                        "eacBeneficiaryOutlet": null,
+                        "numberOfInstallments": null,
+                        "firstInstallmentDate": null,
+                        "binReceipt": false,
+                        "dccAlertSupport": false,
+                        "tokenNo": null,
+                        "telephoneNo": null,
+                        "emailAddress": null
+                      },
+                      "results": [
+                        {
+                          "sequenceId": "1",
+                          "systemId": "123",
+                          "transactionType": "PreAuth",
+                          "responseCode": "00",
+                          "errorCode": null,
+                          "status": "Success",
+                          "transactionResponse": {
+                            "systemId": "123",
+                            "transactionType": "01",
+                            "noInstalments": "00",
+                            "noOfPostdatedMonths": "00",
+                            "terminalNo": "000025901009",
+                            "batchNo": "108",
+                            "responseCode": "00",
+                            "finalAmount": "20",
+                            "loyaltyRedemptionIndicator": null,
+                            "modifiedAmount": null,
+                            "rrnFinancialAuthorization": "011998011998",
+                            "receiptNo": "1998",
+                            "authCode": "0P9815",
+                            "accountNumber": "8008",
+                            "expiryDate": "2708",
+                            "cardholderName": null,
+                            "dccAmount": "0",
+                            "dccCurrency": null,
+                            "dccExchangeRateMarkUp": "0",
+                            "dccMarkUpPercentage": "0",
+                            "dccExchangeDateOfRate": null,
+                            "responseTextMessage": null,
+                            "cardProduct": "VISA",
+                            "hostResponse": "000",
+                            "firstInstallmentDate": null,
+                            "netAmount": "0",
+                            "transactionReceiptTicket": "JCCLink\n\n0000259-01-0-09  09108\nC.KOUSHIAPPAS LTD       \nLARNACOS AVENUE 122           \nNICOSIA     \nVAT NO.  CY0073034\n08/03/2024  10:31:14\n\n\nAID: A0000000031010\nVisa Debit   <1998> \n****-****-****-8008\n\n\nPRE-AUTH\nJCC CONTACTLESS\nROOM NO.:55555\nCHECKOUT DATE:11/11/1111\n\nAMOUNT  EUR20,00\nAPPROVED\n0P9815\nI ACCEPT THE TRANSACTION\n\nAUTH NO.:0P9815\nVersions:V26.03-5202-L 1\nMERCHANT COPY\n\n\nJCCLink\n\n0000259-01-0-09  09108\nC.KOUSHIAPPAS LTD       \nLARNACOS AVENUE 122           \nNICOSIA     \nVAT NO.  CY0073034\n08/03/2024  10:31:14\n\n\nAID: A0000000031010\nVisa Debit   <1998> \n****-****-****-8008\n\n\nPRE-AUTH\nJCC CONTACTLESS\nROOM NO.:55555\nCHECKOUT DATE:11/11/1111\n\nAMOUNT  EUR20,00\nAUTH NO.:0P9815\nVersions:V26.03-5202-L 1\nCARDHOLDER COPY\n\n",
+                            "batchStatus": null,
+                            "currencyCode": "978",
+                            "loyaltyPointsBalance": "0",
+                            "loyaltyTransactionPoint": "0",
+                            "loyaltyTransReferenceNo": "1998",
+                            "panEncrypted": null,
+                            "track2Data": null,
+                            "pinValue": null,
+                            "giftBalance": null,
+                            "giftTransRefNo": "1998",
+                            "cvmResults": null,
+                            "bocLoyaltyItems": null,
+                            "isBOCLoyaltyTransaction": "0",
+                            "bocLoyaltyPointsEarned": null,
+                            "merchantDiscount": null,
+                            "voucherDiscount": null,
+                            "bocRedemptionAmount": null,
+                            "cashbackAmount": "0",
+                            "tokenNo": null,
+                            "dateTime": null,
+                            "entryMode": null,
+                            "posVersion": null,
+                            "merchantName": null,
+                            "address": null,
+                            "postalCode": null,
+                            "vatRegNo": null,
+                            "mcc": null,
+                            "settleTransactionID": null
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Returns the TransactionId. This response will occure if runAsync is true, or the runAsync is false and the POS did not ruturned a response in the appropriate timeframe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionAccepted"
+                },
+                "example": {
+                  "id": "67b7e7ae-bd59-4e84-b20a-8adefd338a1e",
+                  "systemId": "123"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    },
+    "/Transaction/GetTransaction": {
+      "get": {
+        "tags": [
+          "Transaction"
+        ],
+        "summary": "Get the transaction",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "description": "The value returned from POST/NewTransaction method",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "If body is null or have validation issues",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "SystemId": [
+                    "The SystemId field is required."
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "If any of the parameters values defined are not found within the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "CommonBadRequestResponse"
+                },
+                "example": {
+                  "TerminalId": [
+                    "TerminalId was not found or you do not have the authority to access it."
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Any exception with in the system",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Inernal server error"
+              }
+            }
+          },
+          "200": {
+            "description": "Returns the created Transaction along with POS response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionCreated"
+                },
+                "examples": {
+                  "Payment response": {
+                    "value": {
+                      "id": "39ede558-c84a-4a48-bde4-a94fd47a891b",
+                      "systemId": "123",
+                      "terminalId": "123456789123",
+                      "transactionType": "Payment",
+                      "payload": {
+                        "amount": 900.0,
+                        "tipAmount": null,
+                        "cashBackAmount": null,
+                        "origReferNumber": null,
+                        "authNo": null,
+                        "roomNo": null,
+                        "checkOutDate": null,
+                        "extTerminalId": null,
+                        "extMerchantId": null,
+                        "receiptContent": null,
+                        "prepareReceiptIndicator": false,
+                        "language": null,
+                        "currencyCode": null,
+                        "cashierId": null,
+                        "returnPanEncrypted": false,
+                        "supplyCvmResult": false,
+                        "bocLoyaltyItems": null,
+                        "password": null,
+                        "messageCode": null,
+                        "messageType": null,
+                        "length": null,
+                        "agreementNumber": null,
+                        "agreementDate": null,
+                        "sessionId": null,
+                        "eacAccountNumber": null,
+                        "eacPhoneNumber": null,
+                        "eacPaymentFlag": null,
+                        "eacBeneficiaryOutlet": null,
+                        "numberOfInstallments": null,
+                        "firstInstallmentDate": null,
+                        "binReceipt": false,
+                        "dccAlertSupport": false,
+                        "tokenNo": null,
+                        "telephoneNo": null,
+                        "emailAddress": null
+                      },
+                      "results": [
+                        {
+                          "sequenceId": "1",
+                          "systemId": "123",
+                          "transactionType": "Payment",
+                          "responseCode": "00",
+                          "errorCode": null,
+                          "status": "Success",
+                          "transactionResponse": {
+                            "systemId": "123",
+                            "transactionType": "00",
+                            "noInstalments": "00",
+                            "noOfPostdatedMonths": "00",
+                            "terminalNo": "000025901009",
+                            "batchNo": "108",
+                            "responseCode": "00",
+                            "finalAmount": "5",
+                            "loyaltyRedemptionIndicator": null,
+                            "modifiedAmount": null,
+                            "rrnFinancialAuthorization": "011997011997",
+                            "receiptNo": "1997",
+                            "authCode": "003260",
+                            "accountNumber": "4109",
+                            "expiryDate": "2907",
+                            "cardholderName": null,
+                            "dccAmount": "0",
+                            "dccCurrency": null,
+                            "dccExchangeRateMarkUp": "0",
+                            "dccMarkUpPercentage": "0",
+                            "dccExchangeDateOfRate": null,
+                            "responseTextMessage": null,
+                            "cardProduct": "VISA",
+                            "hostResponse": "000",
+                            "firstInstallmentDate": null,
+                            "netAmount": "0",
+                            "transactionReceiptTicket": "JCCLink\n\n0000259-01-0-09  09108\nC.KOUSHIAPPAS LTD       \nLARNACOS AVENUE 122           \nNICOSIA     \nVAT NO.  CY0073034\n08/03/2024  10:22:42\n\n\nAID: A0000000031010\nVista Debit   <1997> \n****-****-****-4109\n\n\nACCOMMODATION\nJCC CONTACTLESS\nROOM NO.:55555\nCHECKOUT DATE:11/11/1111\n\nAMOUNT  EUR5,00\nI ACCEPT THE TRANSACTION\n\nAUTH NO.:003260\nVersions:V26.03-5202-L 1\nMERCHANT COPY\n\n\nJCCLink\n\n0000259-01-0-09  09108\nC.KOUSHIAPPAS LTD       \nLARNACOS AVENUE 122           \nNICOSIA     \nVAT NO.  CY0073034\n08/03/2024  10:22:42\n\n\nAID: A0000000031010\nVista Debit   <1997> \n****-****-****-4109\n\n\nACCOMMODATION\nJCC CONTACTLESS\nROOM NO.:55555\nCHECKOUT DATE:11/11/1111\n\nAMOUNT  0\nAUTH NO.:003260\nVersions:V26.03-5202-L 1\nCARDHOLDER COPY\n\n",
+                            "batchStatus": null,
+                            "currencyCode": "978",
+                            "loyaltyPointsBalance": "0",
+                            "loyaltyTransactionPoint": "0",
+                            "loyaltyTransReferenceNo": "1997",
+                            "panEncrypted": null,
+                            "track2Data": null,
+                            "pinValue": null,
+                            "giftBalance": null,
+                            "giftTransRefNo": "1997",
+                            "cvmResults": null,
+                            "bocLoyaltyItems": null,
+                            "isBOCLoyaltyTransaction": "0",
+                            "bocLoyaltyPointsEarned": null,
+                            "merchantDiscount": null,
+                            "voucherDiscount": null,
+                            "bocRedemptionAmount": null,
+                            "cashbackAmount": "0",
+                            "tokenNo": null,
+                            "dateTime": null,
+                            "entryMode": null,
+                            "posVersion": null,
+                            "merchantName": null,
+                            "address": null,
+                            "postalCode": null,
+                            "vatRegNo": null,
+                            "mcc": null,
+                            "settleTransactionID": null
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "PurchaseWithInstallments response": {
+                    "value": {
+                      "id": "9a138c78-00b5-49db-bf84-ac74ee7217df",
+                      "systemId": "123",
+                      "terminalId": "123456789123",
+                      "transactionType": "PurchaseWithInstallments",
+                      "payload": {
+                        "amount": 15000.0,
+                        "tipAmount": null,
+                        "cashBackAmount": null,
+                        "origReferNumber": null,
+                        "authNo": null,
+                        "roomNo": null,
+                        "checkOutDate": null,
+                        "extTerminalId": null,
+                        "extMerchantId": null,
+                        "receiptContent": null,
+                        "prepareReceiptIndicator": false,
+                        "language": null,
+                        "currencyCode": null,
+                        "cashierId": null,
+                        "returnPanEncrypted": false,
+                        "supplyCvmResult": false,
+                        "bocLoyaltyItems": null,
+                        "password": null,
+                        "messageCode": null,
+                        "messageType": null,
+                        "length": null,
+                        "agreementNumber": null,
+                        "agreementDate": null,
+                        "sessionId": null,
+                        "eacAccountNumber": null,
+                        "eacPhoneNumber": null,
+                        "eacPaymentFlag": null,
+                        "eacBeneficiaryOutlet": null,
+                        "numberOfInstallments": 3,
+                        "firstInstallmentDate": "05102024",
+                        "binReceipt": false,
+                        "dccAlertSupport": false,
+                        "tokenNo": null,
+                        "telephoneNo": null,
+                        "emailAddress": null
+                      },
+                      "results": [
+                        {
+                          "sequenceId": "1",
+                          "systemId": "123",
+                          "transactionType": "PurchaseWithInstallments",
+                          "responseCode": "00",
+                          "errorCode": null,
+                          "status": "Success",
+                          "transactionResponse": {
+                            "systemId": "123",
+                            "transactionType": "06",
+                            "noInstalments": "03",
+                            "noOfPostdatedMonths": "00",
+                            "terminalNo": "000025901009",
+                            "batchNo": "109",
+                            "responseCode": "00",
+                            "finalAmount": "150",
+                            "loyaltyRedemptionIndicator": null,
+                            "modifiedAmount": null,
+                            "rrnFinancialAuthorization": "012008012008",
+                            "receiptNo": "2008",
+                            "authCode": "0M4298",
+                            "accountNumber": "1933",
+                            "expiryDate": "2503",
+                            "cardholderName": null,
+                            "dccAmount": "0",
+                            "dccCurrency": null,
+                            "dccExchangeRateMarkUp": "0",
+                            "dccMarkUpPercentage": "0",
+                            "dccExchangeDateOfRate": null,
+                            "responseTextMessage": null,
+                            "cardProduct": "VISA",
+                            "hostResponse": "000",
+                            "firstInstallmentDate": "080324",
+                            "netAmount": "0",
+                            "transactionReceiptTicket": "JCCLink\n\n0000259-01-0-09  09109\nC.KOUSHIAPPAS LTD       \nLARNACOS AVENUE 122           \nNICOSIA     \nVAT NO.  CY0073034\n08/03/2024  11:29:15\n\n\nAID: A0000000031010\nVISA Prepaid   <2008> \n****-****-****-1933\n\n\nACCOMMODATION\nROOM NO.:55555\nCHECKOUT DATE:08/03/2024\n\nPAYMENT IN 03 MONTHLY\nINSTALMENTS OF EUR50,00 STARTING\nFROM 08/03/24\n\n???????????????????? ???? 03 ?????????????\n?????? EUR50,00 ???????????????????? ?????\n08/03/24\n\nAMOUNT  EUR150,00\n***VERIFIED BY PIN***\nI ACCEPT THE TRANSACTION\n\nAUTH NO.:0M4298\nVersions:V26.03-5202-CA1\nMERCHANT COPY\n\n\nJCCLink\n\n0000259-01-0-09  09109\nC.KOUSHIAPPAS LTD       \nLARNACOS AVENUE 122           \nNICOSIA     \nVAT NO.  CY0073034\n08/03/2024  11:29:15\n\n\nAID: A0000000031010\nVISA Prepaid   <2008> \n****-****-****-1933\n\n\nACCOMMODATION\nROOM NO.:55555\nCHECKOUT DATE:08/03/2024\n\nPAYMENT IN 03 MONTHLY\nINSTALMENTS OF EUR50,00 STARTING\nFROM 08/03/24\n\n???????????????????? ???? 03 ?????????????\n?????? EUR50,00 ???????????????????? ?????\n08/03/24\n\nAMOUNT  EUR150,00\n***VERIFIED BY PIN***\nAUTH NO.:0M4298\nVersions:V26.03-5202-CA1\nCARDHOLDER COPY\n\n",
+                            "batchStatus": null,
+                            "currencyCode": "978",
+                            "loyaltyPointsBalance": "0",
+                            "loyaltyTransactionPoint": "0",
+                            "loyaltyTransReferenceNo": "2008",
+                            "panEncrypted": null,
+                            "track2Data": null,
+                            "pinValue": null,
+                            "giftBalance": null,
+                            "giftTransRefNo": "2008",
+                            "cvmResults": null,
+                            "bocLoyaltyItems": null,
+                            "isBOCLoyaltyTransaction": "0",
+                            "bocLoyaltyPointsEarned": null,
+                            "merchantDiscount": null,
+                            "voucherDiscount": null,
+                            "bocRedemptionAmount": null,
+                            "cashbackAmount": "0",
+                            "tokenNo": null,
+                            "dateTime": null,
+                            "entryMode": null,
+                            "posVersion": null,
+                            "merchantName": null,
+                            "address": null,
+                            "postalCode": null,
+                            "vatRegNo": null,
+                            "mcc": null,
+                            "settleTransactionID": null
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "PreAuth response": {
+                    "value": {
+                      "id": "2a7b22a1-d2e0-4440-ae9c-c1978e6f8de1",
+                      "systemId": "123",
+                      "terminalId": "123456789123",
+                      "transactionType": "PreAuth",
+                      "payload": {
+                        "amount": 2000.0,
+                        "tipAmount": null,
+                        "cashBackAmount": null,
+                        "origReferNumber": null,
+                        "authNo": "0F1903",
+                        "roomNo": null,
+                        "checkOutDate": null,
+                        "extTerminalId": null,
+                        "extMerchantId": null,
+                        "receiptContent": null,
+                        "prepareReceiptIndicator": false,
+                        "language": null,
+                        "currencyCode": null,
+                        "cashierId": null,
+                        "returnPanEncrypted": false,
+                        "supplyCvmResult": false,
+                        "bocLoyaltyItems": null,
+                        "password": null,
+                        "messageCode": null,
+                        "messageType": null,
+                        "length": null,
+                        "agreementNumber": null,
+                        "agreementDate": null,
+                        "sessionId": null,
+                        "eacAccountNumber": null,
+                        "eacPhoneNumber": null,
+                        "eacPaymentFlag": null,
+                        "eacBeneficiaryOutlet": null,
+                        "numberOfInstallments": null,
+                        "firstInstallmentDate": null,
+                        "binReceipt": false,
+                        "dccAlertSupport": false,
+                        "tokenNo": null,
+                        "telephoneNo": null,
+                        "emailAddress": null
+                      },
+                      "results": [
+                        {
+                          "sequenceId": "1",
+                          "systemId": "123",
+                          "transactionType": "PreAuth",
+                          "responseCode": "00",
+                          "errorCode": null,
+                          "status": "Success",
+                          "transactionResponse": {
+                            "systemId": "123",
+                            "transactionType": "01",
+                            "noInstalments": "00",
+                            "noOfPostdatedMonths": "00",
+                            "terminalNo": "000025901009",
+                            "batchNo": "108",
+                            "responseCode": "00",
+                            "finalAmount": "20",
+                            "loyaltyRedemptionIndicator": null,
+                            "modifiedAmount": null,
+                            "rrnFinancialAuthorization": "011998011998",
+                            "receiptNo": "1998",
+                            "authCode": "0P9815",
+                            "accountNumber": "8008",
+                            "expiryDate": "2708",
+                            "cardholderName": null,
+                            "dccAmount": "0",
+                            "dccCurrency": null,
+                            "dccExchangeRateMarkUp": "0",
+                            "dccMarkUpPercentage": "0",
+                            "dccExchangeDateOfRate": null,
+                            "responseTextMessage": null,
+                            "cardProduct": "VISA",
+                            "hostResponse": "000",
+                            "firstInstallmentDate": null,
+                            "netAmount": "0",
+                            "transactionReceiptTicket": "JCCLink\n\n0000259-01-0-09  09108\nC.KOUSHIAPPAS LTD       \nLARNACOS AVENUE 122           \nNICOSIA     \nVAT NO.  CY0073034\n08/03/2024  10:31:14\n\n\nAID: A0000000031010\nVisa Debit   <1998> \n****-****-****-8008\n\n\nPRE-AUTH\nJCC CONTACTLESS\nROOM NO.:55555\nCHECKOUT DATE:11/11/1111\n\nAMOUNT  EUR20,00\nAPPROVED\n0P9815\nI ACCEPT THE TRANSACTION\n\nAUTH NO.:0P9815\nVersions:V26.03-5202-L 1\nMERCHANT COPY\n\n\nJCCLink\n\n0000259-01-0-09  09108\nC.KOUSHIAPPAS LTD       \nLARNACOS AVENUE 122           \nNICOSIA     \nVAT NO.  CY0073034\n08/03/2024  10:31:14\n\n\nAID: A0000000031010\nVisa Debit   <1998> \n****-****-****-8008\n\n\nPRE-AUTH\nJCC CONTACTLESS\nROOM NO.:55555\nCHECKOUT DATE:11/11/1111\n\nAMOUNT  EUR20,00\nAUTH NO.:0P9815\nVersions:V26.03-5202-L 1\nCARDHOLDER COPY\n\n",
+                            "batchStatus": null,
+                            "currencyCode": "978",
+                            "loyaltyPointsBalance": "0",
+                            "loyaltyTransactionPoint": "0",
+                            "loyaltyTransReferenceNo": "1998",
+                            "panEncrypted": null,
+                            "track2Data": null,
+                            "pinValue": null,
+                            "giftBalance": null,
+                            "giftTransRefNo": "1998",
+                            "cvmResults": null,
+                            "bocLoyaltyItems": null,
+                            "isBOCLoyaltyTransaction": "0",
+                            "bocLoyaltyPointsEarned": null,
+                            "merchantDiscount": null,
+                            "voucherDiscount": null,
+                            "bocRedemptionAmount": null,
+                            "cashbackAmount": "0",
+                            "tokenNo": null,
+                            "dateTime": null,
+                            "entryMode": null,
+                            "posVersion": null,
+                            "merchantName": null,
+                            "address": null,
+                            "postalCode": null,
+                            "vatRegNo": null,
+                            "mcc": null,
+                            "settleTransactionID": null
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Returns the TransactionId. This response will occure if transaction was not yet completed by the POS",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransactionAccepted"
+                },
+                "example": {
+                  "id": "7e0fcce0-8b8b-43d5-bec5-c793ec5c8c5e",
+                  "systemId": "123"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ActivePOS": {
+        "required": [
+          "replacedΤerminalId",
+          "terminalId"
+        ],
+        "type": "object",
+        "properties": {
+          "terminalId": {
+            "maxLength": 12,
+            "minLength": 12,
+            "pattern": "^[0-9]*$",
+            "type": "string",
+            "description": "TerminalId"
+          },
+          "replacedΤerminalId": {
+            "maxLength": 12,
+            "minLength": 12,
+            "pattern": "^[0-9]*$",
+            "type": "string",
+            "description": "ReplacedΤerminalId",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "ActivePOSDTO"
+      },
+      "EACPaymentType": {
+        "enum": [
+          "NotEACPayment",
+          "Card",
+          "Cash"
+        ],
+        "type": "string",
+        "description": "EAC Payment flag"
+      },
+      "KeyVaultSecretVM": {
+        "required": [
+          "appId",
+          "appSecret"
+        ],
+        "type": "object",
+        "properties": {
+          "appId": {
+            "maxLength": 10,
+            "minLength": 6,
+            "pattern": "^[0-9]*$",
+            "type": "string",
+            "description": "The MasterChain, Chain, Merchant or Outlet Id"
+          },
+          "appSecret": {
+            "minLength": 1,
+            "pattern": "^(?:[A-Za-z0-9+\\/]{4})*(?:[A-Za-z0-9+\\/]{4}|[A-Za-z0-9+\\/]{3}=|[A-Za-z0-9+\\/]{2}={2})$",
+            "type": "string",
+            "description": "A Guid with the unique AppSecret assosiated with the AppId"
+          }
+        },
+        "additionalProperties": false,
+        "description": "KeyVaultSecretVM"
+      },
+      "NewTransaction": {
+        "required": [
+          "payload",
+          "systemId",
+          "terminalId",
+          "transactionType"
+        ],
+        "type": "object",
+        "properties": {
+          "systemId": {
+            "maxLength": 12,
+            "minLength": 1,
+            "pattern": "^[0-9]*$",
+            "type": "string",
+            "description": "System Id as maintained by ECR / Merchant unique transaction Id\n\n \nOnly accept numeric input and system will pad it with zeros"
+          },
+          "runAsync": {
+            "type": "boolean",
+            "description": "Determines if should run in Asynchronus mode. The default is Synchronus\n\n\nIn Asynchronus mode, the system will register the transaction to POS and will return back the transaction Id. \nUsing the transaction Id you will need to call the Status method to retrive the transaction info, along with the POS response\n\n\nIn Synchronus mode the system will register the transaction to POS and wait 30 seconds for the POS response. \nIf the POS response is being retrieved prior the timeout period, the complete transaction info will be returned. \nElse, the the transaction Id will be returned \n\n \nIf CallbackURL is provided, any value in RunAsync is ignored",
+            "nullable": true
+          },
+          "terminalId": {
+            "maxLength": 12,
+            "minLength": 12,
+            "pattern": "^[0-9]*$",
+            "type": "string",
+            "description": "The Merchant TerminaId, as provided by JCC"
+          },
+          "transactionType": {
+            "$ref": "#/components/schemas/TransactionType"
+          },
+          "callbackURL": {
+            "type": "string",
+            "description": "The Merchant CallbackURL the CloudECR will use to notify for transaction changes. HMAC authentication is applied\n\n \nIf CallbackURL is provided, any value in RunAsync is ignored",
+            "nullable": true
+          },
+          "callbackErrorNotificationsEmailAddress": {
+            "type": "string",
+            "description": "The email address to be used, in the cases were the transaction update notification could not be send with the provided CallbackURL value\n\n \nIf CallbackURL is not provided, any value will be ignored",
+            "nullable": true
+          },
+          "callbackErrorNotificationsEmailSubject": {
+            "type": "string",
+            "description": "Email subject to use for reporting email\n\n \nIf CallbackURL is not provided, any value will be ignored",
+            "nullable": true
+          },
+          "posSimRespType": {
+            "type": "string",
+            "description": "Marks the whole request as dummy/mock and a dummy response will be returned, without reaching the provided Merchant TerminaId\n\n \nAvailable input:\n\n \n    A: Dummy approval response\n\n \n    D: Dummy decline response\n\n \nIf a valid input is not provided, then the request will not be marked as dummy/mock\n\n \nOnly applicable on Test environments",
+            "nullable": true
+          },
+          "payload": {
+            "$ref": "#/components/schemas/NewTransactionPayload"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Request model for issuing a new POS transaction"
+      },
+      "NewTransactionPayload": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "maximum": 99999.99,
+            "minimum": 0.01,
+            "type": "number",
+            "description": "Transaction amount\n\n \nRequired on TransactionType: Payment, PurchaseWithInstallments, PreAuth, OfflineSale, Refund, Reversal, Completion, Void, VoidPreAuth",
+            "format": "double",
+            "nullable": true
+          },
+          "tipAmount": {
+            "maximum": 99999.99,
+            "minimum": 0.01,
+            "type": "number",
+            "description": "Tip amount\n\n \nOptional on TransactionType: Payment, PurchaseWithInstallments, PreAuth, Refund, Reversal, Completion, Void, VoidPreAuth",
+            "format": "double",
+            "nullable": true
+          },
+          "cashBackAmount": {
+            "maximum": 99999.99,
+            "minimum": 0.01,
+            "type": "number",
+            "description": "Cashback amount\n\n \nOptional on TransactionType: Payment, PurchaseWithInstallments, PreAuth, Refund, Reversal, Completion, Void, VoidPreAuth",
+            "format": "double",
+            "nullable": true
+          },
+          "origReferNumber": {
+            "maximum": 9999,
+            "minimum": 0,
+            "type": "integer",
+            "description": "The original transaction receipt number\n\n\nRequired on TransactionType: Void, VoidPreAuth, Reversal",
+            "format": "int32",
+            "nullable": true
+          },
+          "authNo": {
+            "maxLength": 6,
+            "minLength": 6,
+            "type": "string",
+            "description": "Transaction Approval Code. \n\n \nOptional on TransactionType: Completion",
+            "nullable": true
+          },
+          "roomNo": {
+            "maxLength": 5,
+            "minLength": 0,
+            "pattern": "^([0-9]|[a-z]|[A-Z])*$",
+            "type": "string",
+            "description": "Room number in case the terminal is Hotel enabled. If the terminal is hotel setup and the value is not present, POS should request it\n\n \nOptional on TransactionType: Payment, PreAuth, Refund, Completion, PurchaseWithInstallments",
+            "nullable": true
+          },
+          "checkOutDate": {
+            "maxLength": 8,
+            "minLength": 8,
+            "pattern": "^(0[1-9]|[1-2][0-9]|3[0-1])(0[1-9]|1[0-2])(20(2[4-9]|[3-9][0-9]))$",
+            "type": "string",
+            "description": "Check out date in Hotel Setup. DDMMYYYY.\n\n \nOptional on TransactionType: Payment, PreAuth, Refund, Completion, PurchaseWithInstallments",
+            "nullable": true
+          },
+          "extTerminalId": {
+            "maxLength": 10,
+            "minLength": 10,
+            "type": "string",
+            "description": "Dynamic Terminal Id for Purchase. Used for multi application. It can contain the last 2 digits of the TID\n\n \nOptional on TransactionType: Payment",
+            "nullable": true
+          },
+          "extMerchantId": {
+            "maxLength": 10,
+            "minLength": 10,
+            "type": "string",
+            "description": "Dynamic Terminal Id for Purchase or Biller Merchant Id for Payment. Outlet number used for multi application\n\n \nOptional on TransactionType: Payment",
+            "nullable": true
+          },
+          "receiptContent": {
+            "maxLength": 999,
+            "minLength": 0,
+            "type": "string",
+            "description": "Receipt data formatted in lines / Printing context that the POS should print\n\n \nRequired on TransactionType: PrintReceipt",
+            "nullable": true
+          },
+          "prepareReceiptIndicator": {
+            "type": "boolean",
+            "description": "false (Default value): Transaction Receipt Ticket to be returned & NOT to be printed by the EFT/POS\n\n \ntrue: Transaction Receipt Ticket will be printed by the EFT/POS\n\n\nOptional on TransactionType: Payment, PreAuth, OfflineSale, Refund, Completion, Void, PurchaseWithInstallments, VoidPreAuth"
+          },
+          "language": {
+            "maxLength": 2,
+            "minLength": 2,
+            "pattern": "^((?i)((el)|(en)))$",
+            "type": "string",
+            "description": "Language code from ISO 639 Alpha-2 standard. The default is the local language\n\n \nCurrently only supports EL and EN\n\n \nOptional on TransactionType: Payment, PreAuth, OfflineSale, Refund, Completion, Void, PurchaseWithInstallments, VoidPreAuth",
+            "nullable": true
+          },
+          "currencyCode": {
+            "maxLength": 3,
+            "minLength": 3,
+            "pattern": "^[0-9]*$",
+            "type": "string",
+            "description": "Transaction currency using numeric values from ISO 4217 standard. If not provided, it may be requested by the EFT/POS\n\n \nOptional on TransactionType: Payment, PreAuth, OfflineSale, Refund, Completion, Void, PurchaseWithInstallments",
+            "nullable": true
+          },
+          "cashierId": {
+            "maxLength": 4,
+            "minLength": 0,
+            "type": "string",
+            "description": "ECR Cashier Id",
+            "nullable": true
+          },
+          "returnPanEncrypted": {
+            "type": "boolean",
+            "description": "false (Default value): Encrypted PAN not to be returned\n\n \ntrue: Encrypted PAN will be returned\n\n \nOptional on TransactionType: Payment, PreAuth, OfflineSale, Refund, Completion, Void, PurchaseWithInstallments"
+          },
+          "supplyCvmResult": {
+            "type": "boolean",
+            "description": "false (Default value): Do not Supply CVM results\n\n \ntrue: CVM results will be returned\n\n\nOptional on TransactionType: Payment, PreAuth, OfflineSale, Refund, Completion, Void, PurchaseWithInstallments"
+          },
+          "bocLoyaltyItems": {
+            "maxLength": 1999,
+            "minLength": 0,
+            "type": "string",
+            "description": "BOC loyalty items or JCC loyalty items. Items list for BOC loyalty or JCC loyalty items if tag71 is enabled\n\n \nContains the Items list that should be included in the BOC Loyalty request\n\n \nOptional on TransactionType: Payment, PreAuth, OfflineSale, Refund, Completion, Void, PurchaseWithInstallments",
+            "nullable": true
+          },
+          "password": {
+            "maxLength": 16,
+            "minLength": 0,
+            "pattern": "^[0-9]*$",
+            "type": "string",
+            "description": "Merchant password of the terminal. \n\n \nOptional on TransactionType: Refund, Void, VoidPreAuth, Reversal, CloseBatch",
+            "nullable": true
+          },
+          "messageCode": {
+            "maxLength": 2,
+            "minLength": 2,
+            "pattern": "^[0-9]*$",
+            "type": "string",
+            "description": "This field identifies the transaction within given type. Used for backwards compatibility with Altius ECR Protocol\n\n \nDefault value “00”",
+            "nullable": true
+          },
+          "messageType": {
+            "maxLength": 3,
+            "minLength": 3,
+            "pattern": "^[0-9]*$",
+            "type": "string",
+            "description": "This field identifies a type of transaction. Used for backwards compatibility with Altius ECR Protocol\n\n \nDefault value “000”",
+            "nullable": true
+          },
+          "length": {
+            "maximum": 9999,
+            "minimum": 1,
+            "type": "integer",
+            "description": "Decimal Length of message data including separators. Used for backwards compatibility with Altius ECR Protocol",
+            "format": "int32",
+            "nullable": true
+          },
+          "agreementNumber": {
+            "maxLength": 8,
+            "minLength": 7,
+            "pattern": "^([0-9]|[a-z]|[A-Z])*$",
+            "type": "string",
+            "description": "Contract No / Agreement Number for Car Rental in case the terminal is Car Rental enabled\n\n \nOptional on TransactionType: Payment, PreAuth, Refund, Completion, PurchaseWithInstallments",
+            "nullable": true
+          },
+          "agreementDate": {
+            "maxLength": 8,
+            "minLength": 8,
+            "pattern": "^(0[1-9]|[1-2][0-9]|3[0-1])(0[1-9]|1[0-2])(20(2[4-9]|[3-9][0-9]))$",
+            "type": "string",
+            "description": "Agreement Date for Car Rental in case the terminal is  Car Rental enabled. DDMMYYYY\n\n \nOptional on TransactionType: Payment, PreAuth, Refund, Completion, PurchaseWithInstallments",
+            "nullable": true
+          },
+          "sessionId": {
+            "maxLength": 6,
+            "minLength": 6,
+            "type": "string",
+            "description": "Unique ID generated by EFT to control integrity of session sequence",
+            "nullable": true
+          },
+          "eacAccountNumber": {
+            "maxLength": 11,
+            "minLength": 11,
+            "pattern": "^[0-9]*$",
+            "type": "string",
+            "description": "EAC account number\n\n \nOptional on TransactionType: Payment",
+            "nullable": true
+          },
+          "eacPhoneNumber": {
+            "maxLength": 12,
+            "minLength": 8,
+            "pattern": "^((([+][3][5][7])|)(([2][2-6]([0-9]){6})|([9][4|5|6|7|9]([0-9]){6})))$",
+            "type": "string",
+            "description": "EAC Phone number\n\n \nOptional on TransactionType: Payment",
+            "nullable": true
+          },
+          "eacPaymentFlag": {
+            "$ref": "#/components/schemas/EACPaymentType"
+          },
+          "eacBeneficiaryOutlet": {
+            "maxLength": 50,
+            "minLength": 0,
+            "type": "string",
+            "description": "Beneficiary outlet name for EAC Payments\n\n \nOptional on TransactionType: Payment",
+            "nullable": true
+          },
+          "numberOfInstallments": {
+            "maximum": 99,
+            "minimum": 0,
+            "type": "integer",
+            "description": "Number of Installments\n\n \nRequired on TransactionType: PurchaseWithInstallments",
+            "format": "int32",
+            "nullable": true
+          },
+          "firstInstallmentDate": {
+            "maxLength": 8,
+            "minLength": 8,
+            "pattern": "^(0[1-9]|[1-2][0-9]|3[0-1])(0[1-9]|1[0-2])(20(2[4-9]|[3-9][0-9]))$",
+            "type": "string",
+            "description": "1st Installment date. DDMMYYYY \n\n \nRequired on TransactionType: PurchaseWithInstallments",
+            "nullable": true
+          },
+          "binReceipt": {
+            "type": "boolean",
+            "description": "Print the 6-digit BIN in the Transaction Receipt Number field for Merchant copy only\n\n\nfalse (Default value): **** - **** - **** - 1234\n\n \ntrue: 4321 - 43** - **** - 1234\n\n \nOptional on TransactionType: Payment, PreAuth, OfflineSale, Refund, Completion, Void, PurchaseWithInstallments, VoidPreAuth"
+          },
+          "dccAlertSupport": {
+            "type": "boolean",
+            "description": "false (Default value): Indicates that DCC alert is not support\n\n \ntrue: Indicates that DCC alert is supported"
+          },
+          "tokenNo": {
+            "maxLength": 300,
+            "minLength": 0,
+            "pattern": "^([0-9]|[a-z]|[A-Z])*$",
+            "type": "string",
+            "description": "Token number",
+            "nullable": true
+          },
+          "telephoneNo": {
+            "maxLength": 20,
+            "minLength": 8,
+            "pattern": "^[0-9]*$",
+            "type": "string",
+            "description": "Cardholder’s telephone number to receive an SMS receipt (country code is required for international numbers)\n\n \nOptional on TransactionType: Payment, PreAuth, Completion, Void, Reversal, Refund, PurchaseWithInstallments",
+            "nullable": true
+          },
+          "emailAddress": {
+            "type": "string",
+            "description": "Cardholder’s email address to receive an email receipt\n\n \nOptional on TransactionType: Payment, PreAuth, Completion, Void, Reversal, Refund, PurchaseWithInstallments",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "Transaction info"
+      },
+      "TransactionAccepted": {
+        "required": [
+          "id",
+          "systemId"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "maxLength": 36,
+            "minLength": 36,
+            "type": "string",
+            "description": "Cloud ECR unique transaction Id (GUID)"
+          },
+          "systemId": {
+            "maxLength": 12,
+            "minLength": 0,
+            "type": "string",
+            "description": "System Id as maintained by ECR / Merchant unique transaction Id"
+          },
+          "ecrReplicaId": {
+            "type": "string",
+            "description": "For internal usage",
+            "nullable": true
+          },
+          "errorMessage": {
+            "type": "string",
+            "description": "For internal usage",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "TransactionAccepted"
+      },
+      "TransactionCreated": {
+        "required": [
+          "id",
+          "payload",
+          "results",
+          "systemId",
+          "terminalId",
+          "transactionType"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "maxLength": 36,
+            "minLength": 36,
+            "type": "string",
+            "description": "Cloud ECR unique transaction Id (GUID)"
+          },
+          "systemId": {
+            "maxLength": 12,
+            "minLength": 0,
+            "type": "string",
+            "description": "System Id as maintained by ECR / Merchant unique transaction Id"
+          },
+          "terminalId": {
+            "maxLength": 12,
+            "minLength": 12,
+            "type": "string",
+            "description": "The Merchant TerminaId, as provided by JCC"
+          },
+          "transactionType": {
+            "$ref": "#/components/schemas/TransactionType"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/NewTransactionPayload"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TransactionCreatedResult"
+            },
+            "description": "The Response from POS"
+          }
+        },
+        "additionalProperties": false,
+        "description": "TransactionCreated"
+      },
+      "TransactionCreatedResult": {
+        "required": [
+          "responseCode",
+          "status",
+          "systemId",
+          "transactionResponse",
+          "transactionType"
+        ],
+        "type": "object",
+        "properties": {
+          "sequenceId": {
+            "type": "string",
+            "description": "SequenceId",
+            "nullable": true
+          },
+          "systemId": {
+            "maxLength": 12,
+            "minLength": 1,
+            "type": "string",
+            "description": "System Id as maintained by ECR / Merchant unique transaction Id"
+          },
+          "transactionType": {
+            "minLength": 1,
+            "type": "string",
+            "description": "The POS transaction type"
+          },
+          "responseCode": {
+            "minLength": 1,
+            "type": "string",
+            "description": "The POS status code for transaction\n\n \nSee <a href=\"#model-UnifiedResponseCode\">UnifiedResponseCode</a> for all possible codes"
+          },
+          "errorCode": {
+            "type": "string",
+            "description": "The POS error message\n\n<u>**If the transaction is successful, this field will be null**</u>\n \nSee <a href=\"#model-UnifiedResponseCode\">UnifiedResponseCode</a> for all possible descriptions",
+            "nullable": true
+          },
+          "status": {
+            "minLength": 1,
+            "type": "string",
+            "description": "The POS status for transaction"
+          },
+          "transactionResponse": {
+            "$ref": "#/components/schemas/TransactionCreatedResultPOS"
+          }
+        },
+        "additionalProperties": false,
+        "description": "The response from POS"
+      },
+      "TransactionCreatedResultPOS": {
+        "required": [
+          "batchNo",
+          "responseCode",
+          "rrnFinancialAuthorization",
+          "systemId",
+          "terminalNo",
+          "transactionType"
+        ],
+        "type": "object",
+        "properties": {
+          "systemId": {
+            "maxLength": 12,
+            "minLength": 1,
+            "type": "string",
+            "description": "POS SystemId"
+          },
+          "transactionType": {
+            "minLength": 1,
+            "type": "string",
+            "description": "POS transaction type code"
+          },
+          "noInstalments": {
+            "type": "string",
+            "description": "The number of instalments",
+            "nullable": true
+          },
+          "noOfPostdatedMonths": {
+            "type": "string",
+            "description": "The number of post dated months for instalments",
+            "nullable": true
+          },
+          "terminalNo": {
+            "maxLength": 12,
+            "minLength": 12,
+            "type": "string",
+            "description": "POS terminal no"
+          },
+          "batchNo": {
+            "minLength": 1,
+            "type": "string",
+            "description": "POS BatchNo"
+          },
+          "responseCode": {
+            "minLength": 1,
+            "type": "string",
+            "description": "POS response code\n\n \nSee <a href=\"#model-UnifiedResponseCode\">UnifiedResponseCode</a> for all possible descriptions"
+          },
+          "finalAmount": {
+            "type": "string",
+            "description": "POS final amount",
+            "nullable": true
+          },
+          "loyaltyRedemptionIndicator": {
+            "description": "POS loyalty redemption indicator"
+          },
+          "modifiedAmount": {
+            "type": "string",
+            "description": "POS modified amount",
+            "nullable": true
+          },
+          "rrnFinancialAuthorization": {
+            "minLength": 1,
+            "type": "string",
+            "description": "POS RRN financial authorization"
+          },
+          "receiptNo": {
+            "type": "string",
+            "description": "POS receipt number",
+            "nullable": true
+          },
+          "authCode": {
+            "type": "string",
+            "description": "POS authorization code",
+            "nullable": true
+          },
+          "accountNumber": {
+            "type": "string",
+            "description": "POS account number",
+            "nullable": true
+          },
+          "expiryDate": {
+            "type": "string",
+            "description": "POS expiry date",
+            "nullable": true
+          },
+          "cardholderName": {
+            "type": "string",
+            "description": "POS cardholder name",
+            "nullable": true
+          },
+          "dccAmount": {
+            "type": "string",
+            "description": "POS DCCAmount",
+            "nullable": true
+          },
+          "dccCurrency": {
+            "type": "string",
+            "description": "POS DCCCurrency",
+            "nullable": true
+          },
+          "dccExchangeRateMarkUp": {
+            "type": "string",
+            "description": "POS DCCExchangeRateMarkUp",
+            "nullable": true
+          },
+          "dccMarkUpPercentage": {
+            "type": "string",
+            "description": "POS DCCMarkUpPercentage",
+            "nullable": true
+          },
+          "dccExchangeDateOfRate": {
+            "type": "string",
+            "description": "POS DCCExchangeDateOfRate",
+            "nullable": true
+          },
+          "responseTextMessage": {
+            "type": "string",
+            "description": "POS ResponseTextMessage",
+            "nullable": true
+          },
+          "cardProduct": {
+            "type": "string",
+            "description": "POS CardProduct",
+            "nullable": true
+          },
+          "hostResponse": {
+            "type": "string",
+            "description": "POS HostResponse",
+            "nullable": true
+          },
+          "firstInstallmentDate": {
+            "type": "string",
+            "description": "POS FirstInstallmentDate",
+            "nullable": true
+          },
+          "netAmount": {
+            "type": "string",
+            "description": "POS NetAmount",
+            "nullable": true
+          },
+          "transactionReceiptTicket": {
+            "type": "string",
+            "description": "POS TransactionReceiptTicket",
+            "nullable": true
+          },
+          "batchStatus": {
+            "type": "string",
+            "description": "POS BatchStatus",
+            "nullable": true
+          },
+          "currencyCode": {
+            "type": "string",
+            "description": "POS CurrencyCode",
+            "nullable": true
+          },
+          "loyaltyPointsBalance": {
+            "type": "string",
+            "description": "POS LoyaltyPointsBalance",
+            "nullable": true
+          },
+          "loyaltyTransactionPoint": {
+            "type": "string",
+            "description": "POS LoyaltyTransactionPoint",
+            "nullable": true
+          },
+          "loyaltyTransReferenceNo": {
+            "type": "string",
+            "description": "POS LoyaltyTransReferenceNo",
+            "nullable": true
+          },
+          "panEncrypted": {
+            "type": "string",
+            "description": "POS PanEncrypted",
+            "nullable": true
+          },
+          "track2Data": {
+            "type": "string",
+            "description": "POS Track2Data",
+            "nullable": true
+          },
+          "pinValue": {
+            "type": "string",
+            "description": "POS PINValue",
+            "nullable": true
+          },
+          "giftBalance": {
+            "type": "string",
+            "description": "POS GiftBalance",
+            "nullable": true
+          },
+          "giftTransRefNo": {
+            "type": "string",
+            "description": "POS GiftTransRefNo",
+            "nullable": true
+          },
+          "cvmResults": {
+            "type": "string",
+            "description": "POS CVMResults",
+            "nullable": true
+          },
+          "bocLoyaltyItems": {
+            "type": "string",
+            "description": "POS BOCLoyaltyItems",
+            "nullable": true
+          },
+          "isBOCLoyaltyTransaction": {
+            "type": "string",
+            "description": "POS IsBOCLoyaltyTransaction",
+            "nullable": true
+          },
+          "bocLoyaltyPointsEarned": {
+            "type": "string",
+            "description": "POS BOCLoyaltyPointsEarned",
+            "nullable": true
+          },
+          "merchantDiscount": {
+            "type": "string",
+            "description": "POS MerchantDiscount",
+            "nullable": true
+          },
+          "voucherDiscount": {
+            "type": "string",
+            "description": "POS VoucherDiscount",
+            "nullable": true
+          },
+          "bocRedemptionAmount": {
+            "type": "string",
+            "description": "POS BOCRedemptionAmount",
+            "nullable": true
+          },
+          "cashbackAmount": {
+            "type": "string",
+            "description": "POS CashbackAmount",
+            "nullable": true
+          },
+          "tokenNo": {
+            "type": "string",
+            "description": "POS TokenNo",
+            "nullable": true
+          },
+          "dateTime": {
+            "type": "string",
+            "description": "POS DateTime",
+            "nullable": true
+          },
+          "entryMode": {
+            "type": "string",
+            "description": "POS EntryMode",
+            "nullable": true
+          },
+          "posVersion": {
+            "type": "string",
+            "description": "POS POSVersion",
+            "nullable": true
+          },
+          "merchantName": {
+            "type": "string",
+            "description": "POS MerchantName",
+            "nullable": true
+          },
+          "address": {
+            "type": "string",
+            "description": "POS Address",
+            "nullable": true
+          },
+          "postalCode": {
+            "type": "string",
+            "description": "POS PostalCode",
+            "nullable": true
+          },
+          "vatRegNo": {
+            "type": "string",
+            "description": "POS VATRegNo",
+            "nullable": true
+          },
+          "mcc": {
+            "type": "string",
+            "description": "POS MCC",
+            "nullable": true
+          },
+          "settleTransactionID": {
+            "type": "string",
+            "description": "POS SettleTransactionID",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "description": "The POS transaction details"
+      },
+      "TransactionType": {
+        "enum": [
+          "Unknown",
+          "Payment",
+          "PurchaseWithInstallments",
+          "PreAuth",
+          "OfflineSale",
+          "Refund",
+          "Void",
+          "Reversal",
+          "CloseBatch",
+          "PrintReceipt",
+          "Completion",
+          "GetTotals",
+          "VoidPreAuth",
+          "AccountVerification",
+          "CheckConnection"
+        ],
+        "type": "string",
+        "description": "TransactionType"
+      },
+      "UnifiedResponseCode": {
+        "title": "UnifiedResponseCode",
+        "enum": [
+          "OnlineApproved",
+          "OfflineApproved",
+          "AlreadyCompleted",
+          "PartialApproval",
+          "HandshakeApproved",
+          "PANCaptureSucceeded",
+          "AdminApproved",
+          "OnlineDeclined",
+          "BatchStatusError",
+          "OfflineDeclinedNotAllowed",
+          "OfflineDeclinedInstallments",
+          "NoTransactionMatchAlreadyVoided",
+          "CloseBatchSucceeded",
+          "CloseBatchFailed",
+          "BalanceNotAvailable",
+          "HostNotAvailable",
+          "ExternalTIdNotAvailable",
+          "CardNotAllowedAtPANCapture",
+          "NotMatchPAN",
+          "ChipCardRemoved",
+          "CashbackAmountExceeded",
+          "CashbackNotAllowed",
+          "CashbackNotSupported",
+          "UserBreak",
+          "ConsoleTimeout",
+          "CardPresenceTimeoutNotDelivered",
+          "NoConnectionTryAgain",
+          "ResetPaymentResultTimeout",
+          "DCCAlert",
+          "BOCLoyaltyAlert",
+          "CashbackAlert",
+          "OnlineApprovedLoyaltyGift",
+          "OfflineApprovedLoyaltyGift",
+          "OnlineDeclinedLoyaltyGift",
+          "OfflineDeclinedLoyaltyGift",
+          "InvalidGenericLoyaltyFlag",
+          "GenericLoyaltyCardNotInBins",
+          "SystemMenuReturn",
+          "RequestFieldDataFormatError",
+          "SCRSlotBusy",
+          "SCRPossiblyTampered",
+          "SCRDisconnected",
+          "UnknownAuthCode",
+          "CashierRequestFormatError",
+          "CardAcceptedToBeRepliedBackToECR",
+          "ExpiredCard",
+          "InvalidTransactionDataVoid",
+          "InvalidMACReceived",
+          "CurrencyData",
+          "LocalCardOrDCCNotAllowed",
+          "UnknownError"
+        ],
+        "type": "string",
+        "description": "The unified POS response codes with their descriptions.<br/><br/>`00`: Online Approved <br/><br/>`01`: Offline Approved <br/><br/>`02`: Already Completed <br/><br/>`04`: Partial Approval <br/><br/>`05`: Handshake Approved <br/><br/>`06`: PANCapture Succeeded <br/><br/>`07`: Admin Approved (for Keep Alive) <br/><br/>`10`: Online Declined <br/><br/>`11`: Batch Status Error / Need to close batch <br/><br/>`12`: Offline Declined (Not Allowed) <br/><br/>`13`: Offline Declined (Installments) <br/><br/>`14`: No Transaction match / Already Voided <br/><br/>`15`: Close Batch Succeeded <br/><br/>`16`: Close Batch Rejected/Failed <br/><br/>`17`: Balance NOT Available <br/><br/>`18`: Handshake Declined / Host Not Available <br/><br/>`19`: External MId/TId not available <br/><br/>`20`: Magn. Card not Allowed at PANCapture <br/><br/>`21`: PAN does NOT Match <br/><br/>`22`: Chip Card Removed <br/><br/>`27`: Cashback Amount Exceeded <br/><br/>`28`: Cashback Not Allowed <br/><br/>`29`: Cashback Not Supported <br/><br/>`30`: UserBreak <br/><br/>`31`: ConsoleTimeout <br/><br/>`32`: Card Presence Timeout / Not Delivered <br/><br/>`40`: No Connection. Please Try Again <br/><br/>`50`: HOLD – Reset Payment Result Timeout <br/><br/>`51`: DCC Alert – EFT/POS alerts ECR operator that a DCC transaction is in progress <br/><br/>`53`: BOC Loyalty Alert <br/><br/>`54`: Cashback Alert – EFT/POS alerts ECR operator that card is Cashback Eligible <br/><br/>`70`: Online Approved (Loyalty / Gift) <br/><br/>`71`: Offline Approved (Loyalty / Gift) <br/><br/>`72`: Online Declined (Loyalty / Gift) <br/><br/>`73`: Offline Declined (Loyalty / Gift) <br/><br/>`80`: Invalid Generic Loyalty Flag <br/><br/>`81`: Generic Loyalty card not in bins <br/><br/>`90`: System Menu Return <br/><br/>`94`: Request field data format error <br/><br/>`95`: SCR slot busy / Card presence <br/><br/>`96`: SCR Possibly Tampered <br/><br/>`97`: SCR Disconnected from Vx700 <br/><br/>`98`: Unknown Transaction/Function or Auth Code <br/><br/>`99`: Cashier Request Format Error <br/><br/>`CA`: Card Accepted. To be replied back to ECR before sending the authorization online to indicate that card was read successfully <br/><br/>`EC`: Expired Card <br/><br/>`ID`: Invalid Transaction Data (Void) <br/><br/>`IM`: Invalid MAC received from host <br/><br/>`IS`: Currency Data <br/><br/>`NF`: Local Card or No DCC Allowed <br/><br/>`ZZ`: Unknown Error <br/><br/>"
+      }
+    },
+    "securitySchemes": {
+      "HMAC": {
+        "description": "Value: hmacauth {hmac_encypeted_text}<br/><br/>HMAC (Hash-based Message Authentication Code) is a cryptographic technique that combines a hash function and a secret key to create a fixed-size code. It’s used for both data integrity and authentication. HMAC uses shared secrets to verify data authenticity and correctness. Essentially, it allows parties to verify that a message hasn’t been tampered with and that it came from an authorized source."
+      }
+    }
+  },
+  "security": [
+    {
+      "HMAC": [ ]
+    }
+  ],
+  "tags": [
+    {
+      "name": "AppSecrets",
+      "description": "The controller to manage the upcoming AppSecrets to KeyVault"
+    },
+    {
+      "name": "Health",
+      "description": "The controller to check the app health"
+    },
+    {
+      "name": "Merchant",
+      "description": "A controller for Merchant informations"
+    },
+    {
+      "name": "Transaction",
+      "description": "The controller to manage the upcoming Merchant transactions"
+    }
+  ],
+  "externalDocs": {
+    "description": "HMAC authentication document",
+    "url": "https://devapihub.test-jcc.com.cy/swagger/Documents/HMAC.pdf"
+  }
+}
