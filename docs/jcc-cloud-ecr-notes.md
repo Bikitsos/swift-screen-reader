@@ -202,6 +202,24 @@ succeeded, `07` admin approved (keep alive), `15` close batch succeeded.
 - `401` / `403`: wrong AppId/AppSecret or signature
 - `500`: `"Inernal server error"` (sic)
 
+## Status (2026-12-01): implemented
+
+The plan below is implemented in `jcc.py`, `payment.py` (`JccTerminal`), `secrets_store.py` and the Payment page,
+and tested against the JCC **test** environment with test mode (approve and decline), plus a local fake server
+for slow answers, no answer, partial approval, HTTP 400/401, connection refused and re-checks.
+
+Learned while testing against the real test API:
+- JCC's API is behind **Cloudflare, which rejects Python's default `Python-urllib` User-Agent** (HTTP 403, even
+  for `Health/Get`). We send `SwiftScreenReader/<version> (Windows)`.
+- The HMAC recipe from the Postman collection is correct: GET (terminal list) and POST (payments) are accepted.
+- **`finalAmount` is in cents**: a payment of 7.00 comes back as `"700"`, 14.00 as `"1400"` (question 3 answered).
+- Test-mode answers fill `responseTextMessage` with the placeholder text "Response Text Message"; it is ignored.
+- Test-mode answers include a sample receipt text (`transactionReceiptTicket`) with a masked card number.
+
+Still to test with a real test terminal: a real card payment, cancel on the terminal (`30`), card removed (`22`),
+timeouts (`31`/`32`), a payment taking longer than 30 s (202 + polling), and what `results` contains when there
+are intermediate messages.
+
 ## Plan for the app
 
 1. **`JccCloudTerminal(PaymentTerminal)`** in a new `jcc.py`, registered in `TERMINALS` and `create_terminal`.
@@ -234,7 +252,7 @@ succeeded, `07` admin approved (keep alive), `15` close batch succeeded.
    worked example (raw string and expected signature) to unit-test our implementation against.
 2. ~~Test credentials and a test Terminal Id~~: received (see Test environment). Still needed: the production base URL
    and production credentials.
-3. The unit of `finalAmount` (the examples don't match the request amounts).
+3. ~~The unit of `finalAmount`~~: cents (confirmed on the test environment).
 4. Whether `results` can hold several entries (intermediate `CA`?) and which one is final.
 5. What happens with a repeated `systemId` (code `02`?), and whether it must be unique per terminal, per day or forever.
 6. Recommended polling interval and limits for GetTransaction.

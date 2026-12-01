@@ -1,0 +1,338 @@
+"""JCC Cloud ECR: card payments on JCC in-store terminals through JCC's cloud API.
+
+Docs and the signing recipe: docs/jcc-cloud-ecr-notes.md. Standard library only (urllib), so the
+command-line exe stays small. Card data that must never be stored (track 2, PIN, encrypted PAN, expiry,
+cardholder name, CVM results) is dropped as soon as a response arrives.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import logging
+import socket
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from dataclasses import dataclass, field
+from datetime import datetime
+from decimal import Decimal
+
+from . import __version__
+
+TEST_BASE_URL = "https://devapihub.test-jcc.com.cy/ecrMS"
+# JCC's API sits behind Cloudflare, which rejects Python's default "Python-urllib" agent.
+USER_AGENT = f"SwiftScreenReader/{__version__} (Windows)"
+API = "/api/v1"
+REQUEST_TIMEOUT = 40  # NewTransaction itself waits up to 30 s for the terminal
+POLL_INTERVAL = 1.5
+POLL_LIMIT = 190  # JCC keeps a terminal busy for up to 180 s
+SIM_OFF, SIM_APPROVE, SIM_DECLINE = "", "A", "D"
+
+ISO_CURRENCY = {"EUR": "978", "USD": "840", "GBP": "826"}
+SENSITIVE = {"track2Data", "pinValue", "panEncrypted", "expiryDate", "cardholderName", "cvmResults", "tokenNo"}
+PLACEHOLDER_TEXTS = {"response text message", "error code"}
+
+APPROVED_CODES = {"00", "01", "70", "71"}
+PARTIAL_CODES = {"04"}
+# Not a final answer: the terminal or host has to be checked.
+UNCLEAR_CODES = {"02", "CA", "50", "51", "53", "54"}
+RESPONSE_CODES = {
+    "00": "Online approved", "01": "Offline approved", "02": "Already completed", "04": "Partial approval",
+    "05": "Handshake approved", "06": "PAN capture succeeded", "07": "Admin approved",
+    "10": "Declined", "11": "Batch status error: the batch must be closed",
+    "12": "Offline declined (not allowed)", "13": "Offline declined (installments)",
+    "14": "No transaction match / already voided", "15": "Close batch succeeded", "16": "Close batch failed",
+    "17": "Balance not available", "18": "Host not available", "19": "External MId/TId not available",
+    "20": "Magnetic card not allowed", "21": "Card number does not match", "22": "Chip card removed",
+    "27": "Cashback amount exceeded", "28": "Cashback not allowed", "29": "Cashback not supported",
+    "30": "Cancelled on the terminal", "31": "Terminal timeout", "32": "No card presented in time",
+    "40": "No connection, please try again", "50": "Hold: reset payment result timeout", "51": "DCC alert",
+    "53": "BOC loyalty alert", "54": "Cashback alert", "70": "Online approved (loyalty/gift)",
+    "71": "Offline approved (loyalty/gift)", "72": "Online declined (loyalty/gift)",
+    "73": "Offline declined (loyalty/gift)", "80": "Invalid loyalty flag", "81": "Loyalty card not accepted",
+    "90": "System menu return", "94": "Request format error", "95": "Card reader busy",
+    "96": "Card reader possibly tampered", "97": "Card reader disconnected", "98": "Unknown transaction or auth code",
+    "99": "Cashier request format error", "CA": "Card accepted", "EC": "Expired card",
+    "ID": "Invalid transaction data", "IM": "Invalid MAC from host", "IS": "Currency data error",
+    "NF": "Local card or DCC not allowed", "ZZ": "Unknown error",
+}
+
+
+class JccError(Exception):
+    """A request failed. `sent` is True when JCC may have received it (the outcome is then unknown)."""
+
+    def __init__(self, message: str, sent: bool = False, status: int = 0) -> None:
+        super().__init__(message)
+        self.sent = sent
+        self.status = status
+
+
+@dataclass
+class JccConfig:
+    base_url: str
+    app_id: str
+    app_secret: str
+    terminal_id: str
+    language: str = "en"
+    print_receipt: bool = True
+    simulate: str = SIM_OFF
+
+    def problems(self) -> list[str]:
+        out = []
+        if not self.base_url.startswith("https://"):
+            out.append("the JCC address must start with https://")
+        if not self.app_id.isdigit():
+            out.append("App Id is missing")
+        if not self.app_secret:
+            out.append("App secret is missing")
+        if not (self.terminal_id.isdigit() and len(self.terminal_id) == 12):
+            out.append("Terminal Id must be 12 digits")
+        return out
+
+
+@dataclass
+class JccOutcome:
+    """Result of a payment: kind is approved / partial / declined / error / unknown."""
+
+    kind: str
+    message: str
+    transaction_id: str = ""
+    system_id: str = ""
+    response_code: str = ""
+    auth_code: str = ""
+    details: dict = field(default_factory=dict)
+
+
+# -- signing ------------------------------------------------------------------------
+
+
+def encode_uri(url: str) -> str:
+    """JavaScript encodeURIComponent(url).toLowerCase(), as in JCC's Postman script."""
+    return urllib.parse.quote(url, safe="-_.!~*'()").lower()
+
+
+def sign(app_id: str, app_secret: str, method: str, url: str, body: bytes, timestamp_ms: int, nonce: str) -> str:
+    body_hash = base64.b64encode(hashlib.sha256(body).digest()).decode() if body else ""
+    raw = f"{app_id}{method.upper()}{encode_uri(url)}{timestamp_ms}{nonce}{body_hash}"
+    key = base64.b64decode(app_secret)
+    signature = base64.b64encode(hmac.new(key, raw.encode("utf-8"), hashlib.sha256).digest()).decode()
+    return f"hmacauth {app_id}:{signature}:{nonce}:{timestamp_ms}"
+
+
+# -- client -------------------------------------------------------------------------
+
+
+class JccClient:
+    def __init__(self, config: JccConfig) -> None:
+        self.config = config
+
+    def url(self, path: str, query: dict | None = None) -> str:
+        url = self.config.base_url.rstrip("/") + API + path
+        return url + ("?" + urllib.parse.urlencode(query) if query else "")
+
+    def request(self, method: str, path: str, body: dict | None = None, query: dict | None = None,
+                auth: bool = True, timeout: float = 20) -> tuple[int, object]:
+        url = self.url(path, query)
+        data = json.dumps(body, separators=(",", ":")).encode("utf-8") if body is not None else b""
+        headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
+        if data:
+            headers["Content-Type"] = "application/json"
+        if auth:
+            headers["Authorization"] = sign(self.config.app_id, self.config.app_secret, method, url, data,
+                                            int(time.time() * 1000), str(uuid.uuid4()))
+        req = urllib.request.Request(url, data=data or None, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
+                return response.status, _json(response.read())
+        except urllib.error.HTTPError as exc:
+            return exc.code, _json(exc.read())
+        except urllib.error.URLError as exc:
+            reason = exc.reason
+            # Name lookup or connection refused: the request never left this PC.
+            refused = isinstance(reason, (socket.gaierror, ConnectionRefusedError))
+            raise JccError(f"Could not reach JCC ({reason})", sent=not refused) from exc
+        except (TimeoutError, socket.timeout) as exc:
+            raise JccError("JCC did not answer in time", sent=True) from exc
+        except OSError as exc:
+            raise JccError(f"Connection to JCC failed ({exc})", sent=True) from exc
+
+    # -- calls ----------------------------------------------------------------------
+
+    def health(self) -> str:
+        status, data = self.request("GET", "/Health/Get", auth=False)
+        if status != 200 or not isinstance(data, dict):
+            raise JccError(f"JCC health check failed (HTTP {status})", status=status)
+        bad = [i.get("name") for i in data.get("items", []) if i.get("status") != "Healthy"]
+        return data.get("status", "?") + (f" (not healthy: {', '.join(bad)})" if bad else "")
+
+    def active_terminals(self) -> list[str]:
+        status, data = self.request("GET", "/Merchant/GetActiveTerminals")
+        if status != 200:
+            raise JccError(_http_message(status, data), status=status)
+        return [t.get("terminalId", "") for t in data or [] if t.get("terminalId")]
+
+    def get_transaction(self, transaction_id: str) -> tuple[int, object]:
+        return self.request("GET", "/Transaction/GetTransaction", query={"id": transaction_id})
+
+    def check_connection(self, system_id: str) -> JccOutcome:
+        return self._run(self._body(system_id, "CheckConnection", None, None, simulate=SIM_OFF), None)
+
+    def pay(self, amount: Decimal, currency: str, system_id: str, cancelled: threading.Event | None = None) -> JccOutcome:
+        return self._run(self._body(system_id, "Payment", amount, currency), cancelled)
+
+    # -- internals ------------------------------------------------------------------
+
+    def _body(self, system_id: str, kind: str, amount: Decimal | None, currency: str | None,
+              simulate: str | None = None) -> dict:
+        c = self.config
+        payload: dict = {"language": c.language or None}
+        if amount is not None:
+            payload["amount"] = float(amount.quantize(Decimal("0.01")))
+            payload["prepareReceiptIndicator"] = c.print_receipt
+            payload["currencyCode"] = ISO_CURRENCY.get((currency or "").upper())
+        body = {"systemId": system_id, "terminalId": c.terminal_id, "transactionType": kind, "runAsync": False,
+                "payload": payload}
+        sim = c.simulate if simulate is None else simulate
+        if sim:
+            body["posSimRespType"] = sim
+        return body
+
+    def _run(self, body: dict, cancelled: threading.Event | None) -> JccOutcome:
+        system_id = body["systemId"]
+        logging.info("JCC: %s %s to terminal %s (systemId %s%s)", body["transactionType"],
+                     body["payload"].get("amount", ""), body["terminalId"], system_id,
+                     f", simulated {body['posSimRespType']}" if body.get("posSimRespType") else "")
+        try:
+            status, data = self.request("POST", "/Transaction/NewTransaction", body=body, timeout=REQUEST_TIMEOUT)
+        except JccError as exc:
+            kind = "unknown" if exc.sent else "error"
+            note = " The payment may have gone through: check the card terminal." if exc.sent else ""
+            return JccOutcome(kind, f"{exc}.{note}", system_id=system_id)
+        if status == 200:
+            return interpret(data, system_id)
+        if status != 202:
+            return JccOutcome("error", _http_message(status, data), system_id=system_id)
+
+        transaction_id = data.get("id", "") if isinstance(data, dict) else ""
+        logging.info("JCC: waiting for the terminal (transaction %s)", transaction_id)
+        if not transaction_id:
+            return JccOutcome("unknown", "JCC accepted the payment but sent no transaction id.", system_id=system_id)
+        return self.wait(transaction_id, system_id, cancelled)
+
+    def wait(self, transaction_id: str, system_id: str = "", cancelled: threading.Event | None = None,
+             limit: float | None = None) -> JccOutcome:
+        deadline = time.monotonic() + (POLL_LIMIT if limit is None else limit)
+        last_problem = ""
+        while time.monotonic() < deadline:
+            if cancelled is not None and cancelled.wait(POLL_INTERVAL):
+                break
+            if cancelled is None:
+                time.sleep(POLL_INTERVAL)
+            try:
+                status, data = self.get_transaction(transaction_id)
+            except JccError as exc:
+                last_problem = str(exc)
+                continue  # temporary network problem: keep trying until the limit
+            if status == 200:
+                outcome = interpret(data, system_id)
+                outcome.transaction_id = outcome.transaction_id or transaction_id
+                return outcome
+            if status != 202:
+                last_problem = _http_message(status, data)
+        why = f" (last problem: {last_problem})" if last_problem else ""
+        return JccOutcome("unknown", f"No answer from the card terminal in time{why}. Check the terminal; "
+                                     "the payment can be checked again later.",
+                          transaction_id=transaction_id, system_id=system_id)
+
+
+def interpret(data: object, system_id: str = "") -> JccOutcome:
+    """Map a TransactionCreated response to an outcome."""
+    if not isinstance(data, dict):
+        return JccOutcome("unknown", "JCC sent an unreadable answer.", system_id=system_id)
+    results = data.get("results") or []
+    transaction_id = data.get("id", "")
+    if not results:
+        return JccOutcome("unknown", "JCC sent no terminal result.", transaction_id, system_id)
+    result = results[-1]
+    response = dict(result.get("transactionResponse") or {})
+    for key in SENSITIVE:
+        response.pop(key, None)
+    code = str(result.get("responseCode") or response.get("responseCode") or "").strip().upper()
+    text = RESPONSE_CODES.get(code, f"Response code {code or '?'}")
+    terminal_text = (response.get("responseTextMessage") or result.get("errorCode") or "").strip()
+    if terminal_text.lower() in PLACEHOLDER_TEXTS:
+        terminal_text = ""  # the test environment's dummy responses fill in field names
+    message = f"{text}" + (f" ({terminal_text})" if terminal_text and terminal_text.lower() != text.lower() else "")
+    details = {
+        "status": result.get("status"),
+        "error_code": result.get("errorCode"),
+        **{k: response.get(k) for k in ("receiptNo", "batchNo", "rrnFinancialAuthorization", "terminalNo",
+                                        "finalAmount", "netAmount", "currencyCode", "cardProduct", "entryMode",
+                                        "accountNumber", "dateTime", "transactionReceiptTicket", "hostResponse")
+           if response.get(k) not in (None, "")},
+    }
+    if code in APPROVED_CODES:
+        kind = "approved"
+    elif code in PARTIAL_CODES:
+        kind = "partial"
+        paid = cents_to_amount(response.get("finalAmount"))
+        message = f"Partial approval: only {paid if paid is not None else 'part of the amount'} was paid"
+    elif code in UNCLEAR_CODES:
+        kind = "unknown"
+        message += ". Check the card terminal."
+    else:
+        kind = "declined" if code in {"10", "12", "13", "17", "22", "30", "31", "32", "72", "73", "EC", "NF"} else "error"
+    auth = (response.get("authCode") or "") if kind in ("approved", "partial") else ""
+    return JccOutcome(kind, message, transaction_id, system_id or str(result.get("systemId", "")), code, auth, details)
+
+
+def cents_to_amount(value: object) -> Decimal | None:
+    """JCC's finalAmount is in cents ("700" = 7.00)."""
+    try:
+        return (Decimal(str(value).strip()) / 100).quantize(Decimal("0.01"))
+    except (ArithmeticError, ValueError):
+        return None
+
+
+_last_system_id = ""
+_system_id_lock = threading.Lock()
+
+
+def new_system_id(now: datetime | None = None) -> str:
+    """Unique 12-digit numeric id (YYMMDDhhmmss), bumped by a second if two payments start in the same second."""
+    global _last_system_id
+    with _system_id_lock:
+        candidate = (now or datetime.now()).strftime("%y%m%d%H%M%S")
+        if candidate <= _last_system_id:
+            candidate = f"{int(_last_system_id) + 1:012d}"
+        _last_system_id = candidate
+        return candidate
+
+
+def _json(raw: bytes) -> object:
+    try:
+        return json.loads(raw.decode("utf-8")) if raw else None
+    except ValueError:
+        return raw.decode("utf-8", "replace")[:300]
+
+
+def _http_message(status: int, data: object) -> str:
+    if status in (401, 403):
+        return f"JCC refused the login (HTTP {status}): check the App Id and App secret"
+    if isinstance(data, dict):
+        parts = []
+        for key, value in data.items():
+            if key in ("type", "title", "status", "traceId"):
+                continue
+            parts.append(f"{key}: {' '.join(value) if isinstance(value, list) else value}")
+        if data.get("errors"):
+            parts = [f"{k}: {' '.join(v)}" for k, v in data["errors"].items()]
+        if parts:
+            return f"JCC error (HTTP {status}): " + "; ".join(str(p) for p in parts)[:400]
+    return f"JCC error (HTTP {status}){': ' + str(data)[:200] if data else ''}"

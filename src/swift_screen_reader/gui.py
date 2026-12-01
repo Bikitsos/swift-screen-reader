@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import logging
 import os
 import signal
@@ -45,12 +46,23 @@ from PySide6.QtWidgets import (
 
 from . import APP_NAME, CLI_EXE_NAME, COMPANY, CREDITS, EXE_NAME, __version__, build_info, config, default_logs_dir, ipc, pipe_name
 from .capture import CaptureError, capture_png
-from .config import DEFAULT_AMOUNT_LABEL, DEFAULT_FILE_NAME, DEFAULT_HOTKEY_CAPTURE, DEFAULT_HOTKEY_SELECT, DEFAULT_HOTKEY_TAP, Area
+from .config import (
+    DEFAULT_AMOUNT_LABEL,
+    DEFAULT_FILE_NAME,
+    DEFAULT_HOTKEY_CAPTURE,
+    DEFAULT_HOTKEY_SELECT,
+    DEFAULT_HOTKEY_TAP,
+    DEFAULT_JCC_URL,
+    SECRET_FIELDS,
+    Area,
+)
+from .jcc import JccClient
+from .secrets_store import protect
 from .hotkeys import HotkeyManager, display
 from .ocr import OcrError, recognize
 from .ocr import warm_up as ocr_warm_up
 from .overlay import FAILURE, SUCCESS, WARNING, PaymentScreen
-from .payment import APPROVED, DECLINED, ERROR, TERMINALS
+from .payment import APPROVED, DECLINED, ERROR, JCC, PARTIAL, SIMULATED, TERMINALS, UNKNOWN
 from .selector import AreaHighlight, AreaSelector, PointHighlight, PointPicker
 from .service import BusyError, CaptureService
 from .tap import TAP_METHODS, TapError, parse_point, tap
@@ -67,11 +79,15 @@ LOG_NAME = "activity.log"
 
 STATUS_COLORS = {
     APPROVED: "#2e7d32", DECLINED: "#c62828", ERROR: "#c62828", NO_AMOUNT: "#ef6c00", ZERO: "#ef6c00", READ: "#1565c0",
+    PARTIAL: "#ef6c00", UNKNOWN: "#ef6c00",
 }
 STATUS_TEXT = {
     APPROVED: "Approved", DECLINED: "Declined", ERROR: "Failed", NO_AMOUNT: "Amount not read", ZERO: "Nothing to pay",
-    READ: "Amount read (payment off)", PAYING: "Processing payment...",
+    READ: "Amount read (payment off)", PAYING: "Processing payment...", PARTIAL: "Partially paid",
+    UNKNOWN: "Payment status unknown",
 }
+JCC_LANGUAGES = {"en": "English", "el": "Ελληνικά (Greek)"}
+JCC_SIMULATE = {"": "Off: use the real terminal", "A": "Always approve (no terminal)", "D": "Always decline (no terminal)"}
 
 STYLE = """
 #nav { border: none; background: palette(alternate-base); font-size: 11pt; padding: 6px; outline: 0; }
@@ -152,8 +168,11 @@ def setup_file_logging() -> Path | None:
 
 
 class MainWindow(QMainWindow):
+    _background_done = Signal(object, object)  # callback, result of _run_in_background
+
     def __init__(self, log_emitter: LogEmitter, log_file: Path | None = None) -> None:
         super().__init__()
+        self._background_done.connect(lambda callback, result: callback(result))
         self.setWindowTitle(f"{APP_NAME} {__version__}" + (" (Administrator)" if is_elevated() else ""))
         self.resize(900, 640)
         self.log_file = log_file
@@ -165,6 +184,7 @@ class MainWindow(QMainWindow):
         self.runner = TransactionRunner(self)
         self.runner.changed.connect(self._on_tx_changed)
         self.runner.finished.connect(self._on_tx_finished)
+        self.runner.rechecked.connect(self._on_tx_rechecked)
         self.screen_cover = PaymentScreen(self)
         self.screen_cover.dismissed.connect(self._on_result_dismissed)
         self.current_tx: Transaction | None = None
@@ -314,9 +334,13 @@ class MainWindow(QMainWindow):
         self.open_last_button.clicked.connect(self.open_last)
         self.open_json_button = QPushButton("Open details (.json)")
         self.open_json_button.clicked.connect(self.open_last_json)
+        self.recheck_button = QPushButton("Check payment again")
+        self.recheck_button.setToolTip("Ask JCC again how this payment ended")
+        self.recheck_button.clicked.connect(self.recheck_payment)
+        self.recheck_button.setVisible(False)
         folder = QPushButton("Screenshots folder")
         folder.clicked.connect(self.open_folder)
-        grid.addLayout(_row(self.open_last_button, self.open_json_button, folder), len(rows), 0, 1, 2)
+        grid.addLayout(_row(self.open_last_button, self.open_json_button, self.recheck_button, folder), len(rows), 0, 1, 2)
         self.open_last_button.setEnabled(False)
         self.open_json_button.setEnabled(False)
         layout.addWidget(box)
@@ -377,6 +401,161 @@ class MainWindow(QMainWindow):
         layout.addStretch(1)
         return page
 
+    def _build_jcc_box(self) -> QGroupBox:
+        self.jcc_box = QGroupBox("JCC in-store terminal (Cloud ECR)")
+        form = QFormLayout(self.jcc_box)
+        self.jcc_url_edit = QLineEdit()
+        self.jcc_url_edit.setPlaceholderText(DEFAULT_JCC_URL)
+        self.jcc_url_edit.textChanged.connect(self._schedule_save)
+        form.addRow("JCC address:", self.jcc_url_edit)
+        form.addRow("", _hint("Leave empty for JCC's test environment. JCC gives the production address."))
+        self.jcc_app_id_edit = QLineEdit()
+        self.jcc_app_id_edit.setMaximumWidth(160)
+        self.jcc_app_id_edit.textChanged.connect(self._schedule_save)
+        form.addRow("App Id:", _row(self.jcc_app_id_edit))
+        self.jcc_secret_edit = QLineEdit()
+        self.jcc_secret_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.jcc_secret_edit.setMinimumWidth(300)
+        self.jcc_secret_edit.editingFinished.connect(self._save_jcc_secret)
+        clear_secret = QPushButton("Remove")
+        clear_secret.clicked.connect(self._clear_jcc_secret)
+        form.addRow("App secret:", _row(self.jcc_secret_edit, clear_secret))
+        self.jcc_secret_hint = _hint("")
+        form.addRow("", self.jcc_secret_hint)
+        self.jcc_terminal_combo = QComboBox()
+        self.jcc_terminal_combo.setEditable(True)
+        self.jcc_terminal_combo.setMinimumWidth(170)
+        self.jcc_terminal_combo.lineEdit().setMaxLength(12)
+        self.jcc_terminal_combo.currentTextChanged.connect(self._schedule_save)
+        load = QPushButton("Load terminals")
+        load.clicked.connect(self.load_jcc_terminals)
+        form.addRow("Terminal Id:", _row(self.jcc_terminal_combo, load))
+        self.jcc_language_combo = QComboBox()
+        for key, name in JCC_LANGUAGES.items():
+            self.jcc_language_combo.addItem(name, key)
+        self.jcc_language_combo.currentIndexChanged.connect(self._schedule_save)
+        form.addRow("Terminal language:", _row(self.jcc_language_combo))
+        self.jcc_receipt_check = QCheckBox("The card terminal prints its receipt")
+        self.jcc_receipt_check.toggled.connect(self._schedule_save)
+        form.addRow("", self.jcc_receipt_check)
+        self.jcc_sim_combo = QComboBox()
+        for key, name in JCC_SIMULATE.items():
+            self.jcc_sim_combo.addItem(name, key)
+        self.jcc_sim_combo.currentIndexChanged.connect(self._schedule_save)
+        form.addRow("Test mode:", _row(self.jcc_sim_combo))
+        form.addRow("", _hint("Test mode only works on JCC's test environment: JCC answers by itself and the\n"
+                              "terminal is not used, to try the approved and declined screens."))
+        test = QPushButton("Test connection")
+        test.clicked.connect(self.test_jcc_connection)
+        self.jcc_status = QLabel()
+        self.jcc_status.setWordWrap(True)
+        self.jcc_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        form.addRow("", _row(test))
+        form.addRow("", self.jcc_status)
+        return self.jcc_box
+
+    def _jcc_secret_set(self) -> bool:
+        return bool(self.settings.jcc_app_secret)
+
+    def _save_jcc_secret(self) -> None:
+        text = self.jcc_secret_edit.text().strip()
+        if not text:
+            return
+        try:
+            base64.b64decode(text, validate=True)
+        except ValueError:
+            QMessageBox.warning(self, APP_NAME, "The App secret should be the base64 text JCC gave you.")
+            return
+        try:
+            self.settings.jcc_app_secret = protect(text)
+        except OSError as exc:
+            QMessageBox.warning(self, APP_NAME, f"Could not store the App secret.\n\n{exc}")
+            return
+        self.jcc_secret_edit.clear()
+        logging.info("JCC App secret saved (encrypted for this Windows user)")
+        self._schedule_save()
+
+    def _clear_jcc_secret(self) -> None:
+        self.jcc_secret_edit.clear()
+        if not self.settings.jcc_app_secret:
+            return
+        if QMessageBox.question(self, APP_NAME, "Remove the saved JCC App secret?\n\n"
+                                "Card payments will stop working until it is entered again.") \
+                != QMessageBox.StandardButton.Yes:
+            return
+        self.settings.jcc_app_secret = ""
+        logging.info("JCC App secret removed")
+        self._schedule_save()
+
+    def _run_in_background(self, work, done) -> None:
+        """Run work() on a thread and done(result) on the GUI thread; work's exception becomes the result."""
+        def run() -> None:
+            try:
+                result = work()
+            except Exception as exc:  # noqa: BLE001
+                result = exc
+            self._background_done.emit(done, result)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _set_jcc_status(self, text: str, ok: bool | None) -> None:
+        color = {True: "#2e7d32", False: "#c62828", None: "#888"}[ok]
+        self.jcc_status.setStyleSheet(f"color: {color};")
+        self.jcc_status.setText(text)
+
+    def test_jcc_connection(self) -> None:
+        config = self.settings.jcc_config()
+        self._set_jcc_status("Testing...", None)
+        logging.info("JCC: testing the connection to %s", config.base_url)
+
+        def work() -> list[tuple[bool, str]]:
+            client = JccClient(config)
+            steps = [(True, f"JCC service: {client.health()}")]
+            problems = config.problems()
+            if problems:
+                return steps + [(False, "Not set up: " + "; ".join(problems))]
+            terminals = client.active_terminals()
+            steps.append((True, f"Login OK (App Id {config.app_id}); terminals: {', '.join(terminals) or 'none'}"))
+            if config.terminal_id not in terminals:
+                steps.append((False, f"Terminal {config.terminal_id} is not one of this App Id's active terminals"))
+            return steps
+
+        def done(result) -> None:
+            if isinstance(result, Exception):
+                logging.error("JCC connection test failed: %s", result)
+                self._set_jcc_status(f"Failed: {result}", False)
+                return
+            for ok, text in result:
+                (logging.info if ok else logging.warning)("JCC connection test: %s", text)
+            self._set_jcc_status("\n".join(text for _, text in result), all(ok for ok, _ in result))
+
+        self._run_in_background(work, done)
+
+    def load_jcc_terminals(self) -> None:
+        config = self.settings.jcc_config()
+        if not config.app_id or not config.app_secret:
+            self._set_jcc_status("Enter the App Id and App secret first.", False)
+            return
+        self._set_jcc_status("Loading terminals...", None)
+
+        def done(result) -> None:
+            if isinstance(result, Exception):
+                self._set_jcc_status(f"Could not load the terminals: {result}", False)
+                logging.error("JCC: loading terminals failed: %s", result)
+                return
+            current = self.jcc_terminal_combo.currentText()
+            self.jcc_terminal_combo.blockSignals(True)
+            self.jcc_terminal_combo.clear()
+            self.jcc_terminal_combo.addItems(result)
+            self.jcc_terminal_combo.setCurrentText(current if current in result or not result else result[0])
+            self.jcc_terminal_combo.blockSignals(False)
+            self._schedule_save()
+            logging.info("JCC: active terminals: %s", ", ".join(result) or "none")
+            self._set_jcc_status(f"{len(result)} active terminal(s) found." if result else "No active terminals.",
+                                 bool(result))
+
+        self._run_in_background(lambda: JccClient(config).active_terminals(), done)
+
     def _build_payment_page(self) -> QWidget:
         page, layout = self._page("Payment", "After each capture the amount is read from the screenshot and sent "
                                              "to the card terminal.")
@@ -421,11 +600,13 @@ class MainWindow(QMainWindow):
         self.sim_spin.setRange(0, 30)
         self.sim_spin.setSuffix(" s")
         self.sim_spin.valueChanged.connect(self._schedule_save)
-        pay_form.addRow("Simulated processing time:", _row(self.sim_spin))
+        self.sim_label = QLabel("Simulated processing time:")
+        pay_form.addRow(self.sim_label, _row(self.sim_spin))
         pay_form.addRow("", _hint("Shows \u201cProcessing payment...\u201d, then the result.\n"
                                   "Other captures are refused until the transaction is finished, so nothing is "
-                                  "charged twice.\nReal terminals will be added here."))
+                                  "charged twice."))
         layout.addWidget(pay_box)
+        layout.addWidget(self._build_jcc_box())
 
         after_box = QGroupBox("After a successful payment")
         after_form = QFormLayout(after_box)
@@ -599,6 +780,12 @@ class MainWindow(QMainWindow):
         self.terminal_combo.setCurrentIndex(max(0, self.terminal_combo.findData(s.terminal)))
         self.currency_edit.setText(s.currency)
         self.sim_spin.setValue(s.simulated_seconds)
+        self.jcc_url_edit.setText("" if s.jcc_base_url == DEFAULT_JCC_URL else s.jcc_base_url)
+        self.jcc_app_id_edit.setText(s.jcc_app_id)
+        self.jcc_terminal_combo.setCurrentText(s.jcc_terminal_id)
+        self.jcc_language_combo.setCurrentIndex(max(0, self.jcc_language_combo.findData(s.jcc_language)))
+        self.jcc_receipt_check.setChecked(s.jcc_print_receipt)
+        self.jcc_sim_combo.setCurrentIndex(max(0, self.jcc_sim_combo.findData(s.jcc_simulate)))
         self._loading = False
         self._apply_payment_state()
         self._update_area_label()
@@ -628,6 +815,12 @@ class MainWindow(QMainWindow):
         s.terminal = self.terminal_combo.currentData() or "simulated"
         s.currency = self.currency_edit.text().strip().upper() or "EUR"
         s.simulated_seconds = self.sim_spin.value()
+        s.jcc_base_url = self.jcc_url_edit.text().strip().rstrip("/") or DEFAULT_JCC_URL
+        s.jcc_app_id = self.jcc_app_id_edit.text().strip()
+        s.jcc_terminal_id = self.jcc_terminal_combo.currentText().strip()
+        s.jcc_language = self.jcc_language_combo.currentData() or "en"
+        s.jcc_print_receipt = self.jcc_receipt_check.isChecked()
+        s.jcc_simulate = self.jcc_sim_combo.currentData() or ""
         self._apply_payment_state()
         self._save_timer.start()
 
@@ -635,6 +828,14 @@ class MainWindow(QMainWindow):
         s = self.settings
         for widget in (self.payment_check, self.terminal_combo, self.currency_edit, self.sim_spin, self.label_edit):
             widget.setEnabled(s.ocr_enabled)
+        simulated = s.terminal == SIMULATED
+        self.sim_label.setVisible(simulated)
+        self.sim_spin.setVisible(simulated)
+        self.jcc_box.setVisible(s.terminal == JCC)
+        self.jcc_secret_edit.setPlaceholderText("saved (encrypted); type to replace" if self._jcc_secret_set()
+                                                else "paste the App secret from JCC")
+        self.jcc_secret_hint.setText("Stored encrypted for this Windows user; it is never shown or logged."
+                                     if self._jcc_secret_set() else "Not set.")
         self.success_spin.setEnabled(s.success_auto_close)
         self.service.hold_after_capture = s.ocr_enabled and s.payment_enabled
         point = parse_point(s.tap_point)
@@ -649,7 +850,8 @@ class MainWindow(QMainWindow):
 
     def _save_settings(self) -> None:
         current = asdict(self.settings)
-        changes = [f"{key}={current[key]!r}" for key in current if key != "extra" and current[key] != self._saved.get(key)]
+        changes = [f"{key}={'<changed>' if key in SECRET_FIELDS else repr(current[key])}" for key in current
+                   if key != "extra" and current[key] != self._saved.get(key)]
         try:
             config.save(self.settings)
         except OSError as exc:
@@ -912,7 +1114,10 @@ class MainWindow(QMainWindow):
 
     def _on_tx_changed(self, tx: Transaction) -> None:
         if tx.status == PAYING and tx.payment and self.screen_cover.visible:
-            self.screen_cover.show_processing("Processing payment...", tx.amount_display)
+            detail = tx.amount_display
+            if self.settings.terminal == JCC:
+                detail += "\nFollow the instructions on the card terminal"
+            self.screen_cover.show_processing("Processing payment...", detail)
         self._show_tx(tx)
 
     def _on_tx_finished(self, tx: Transaction) -> None:
@@ -928,11 +1133,32 @@ class MainWindow(QMainWindow):
         elif tx.status in (DECLINED, ERROR):
             self.screen_cover.show_result(FAILURE, "Transaction declined" if tx.status == DECLINED else "Transaction failed",
                                           tx.message)
+        elif tx.status == PARTIAL:
+            self.screen_cover.show_result(WARNING, "Partially paid", f"{tx.message}.\nCollect the rest another way.")
+        elif tx.status == UNKNOWN:
+            self.screen_cover.show_result(WARNING, "Payment status unknown",
+                                          f"{tx.message}\nDo not charge again before checking the terminal.")
         elif tx.status == ZERO:
             self.screen_cover.show_result(WARNING, "Nothing to pay", tx.message)
         else:
             self.screen_cover.show_result(WARNING, "Could not read the amount", tx.message)
         logging.info("TX %s: result screen shown (%s)", tx.id, STATUS_TEXT.get(tx.status, tx.status))
+
+    def recheck_payment(self) -> None:
+        tx = self.last_tx
+        if tx is None or not tx.can_recheck:
+            return
+        self.recheck_button.setEnabled(False)
+        self.recheck_button.setText("Checking...")
+        self.runner.recheck(tx, self.settings)
+
+    def _on_tx_rechecked(self, tx: Transaction) -> None:
+        self.recheck_button.setText("Check payment again")
+        self._show_tx(tx)
+        if tx.status != UNKNOWN:
+            QMessageBox.information(self, APP_NAME, f"{STATUS_TEXT.get(tx.status, tx.status)}: {tx.amount_display}\n\n"
+                                                    f"{tx.message}\n\nThe POS button is not pressed automatically "
+                                                    "after a re-check; finish the sale on the POS.")
 
     def _on_result_dismissed(self, by: str) -> None:
         tx = self.current_tx
@@ -981,6 +1207,8 @@ class MainWindow(QMainWindow):
         self.tx_message.setText(tx.message or "-")
         self.tx_auth.setText(tx.auth_code or "-")
         self.open_json_button.setEnabled(tx.done)
+        self.recheck_button.setVisible(tx.can_recheck)
+        self.recheck_button.setEnabled(tx.can_recheck)
 
     def test_ocr(self) -> None:
         area = self.settings.area

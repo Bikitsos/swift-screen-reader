@@ -2,7 +2,7 @@
 
 A Windows tool for a point of sale: when called, it takes a **screenshot of a preselected screen area** (for example the POS subtotal), **reads the amount with OCR** and **takes the card payment** for it on a full-screen payment screen, then presses a POS button of your choice to continue. It stays resident in the system tray, so it reacts in a fraction of a second to a keyboard shortcut, the command line, another program or a local HTTP call.
 
-The card terminal is simulated for now (every payment is approved); a real terminal will plug in when its API is available.
+The card terminal is a JCC in-store terminal through JCC Cloud ECR, or a built-in simulator for trying the app without one.
 
 Built with [PySide6](https://doc.qt.io/qtforpython/) and managed with [uv](https://docs.astral.sh/uv/).
 
@@ -75,10 +75,12 @@ Every capture made through the running app (shortcut, **Capture now**, the comma
 1. The screenshot is saved.
 2. All monitors are covered with a dark screen: **Reading amount...**, then **Processing payment...** with the amount and a spinner. Mouse clicks and keys are swallowed.
 3. The amount is read with Windows OCR: the number after the label (default `Subtotal`) on the same line, the next one, or just before it. `12.50`, `1,234.56`, `1.234,56`, `€ 12,50` are all understood. Because Windows OCR sometimes drops a number or reads `00` as the letters `O O`, the screenshot is read in up to five prepared versions (original, dark text on light, with a border, larger), letters that look like digits are fixed inside numbers (`7.OO` → `7.00`), and truncated reads (`45.`) are ignored. An amount is used only when two reads agree or a single clear read is contradicted by none; otherwise nothing is charged. This usually takes 10-30 ms. The log and the `.json` list each read when more than two were needed.
-4. The amount is sent to the card terminal. For now this is a simulator that approves every payment after a short delay (default 2 s).
+4. The amount is sent to the card terminal: a **JCC in-store terminal** through JCC Cloud ECR (see below), or the built-in simulator that approves every payment after a short delay (default 2 s).
 5. The result is shown:
    - **Transaction successful** (green) with the amount. After 2 seconds it closes by itself and the app **presses the POS button you picked** (see below), so the operator doesn't have to touch anything.
-   - **Transaction declined / failed** (red), for when a real terminal is connected
+   - **Transaction declined / failed** (red) with the reason from the terminal (declined, cancelled on the terminal, card removed, no connection, ...)
+   - **Partially paid** (orange): the card only covered part of the amount; collect the rest another way
+   - **Payment status unknown** (orange): no clear answer came back (network problem or the terminal never answered). Check the terminal before charging again; **Home → Check payment again** asks JCC later
    - **Nothing to pay** (orange) when the amount is 0.00; nothing is charged
    - **Could not read the amount** (orange) with the text that was read; nothing is charged
 
@@ -87,6 +89,25 @@ Every capture made through the running app (shortcut, **Capture now**, the comma
 Until the transaction is finished (the success screen has closed and the button was pressed, or another result was tapped away), new captures are refused (the shortcut is ignored, the command line gets an error, HTTP returns 409), so a double press never charges twice. The payment screen is hidden from screen capture (Windows 10 2004 or later). It is not a Windows lock: no password is needed, and system keys such as the Windows key and Ctrl+Alt+Del still work.
 
 On the **Payment** page you can change the label, test the OCR on the current screen, choose the terminal and currency, set the simulated processing time, or turn the payment (or the OCR) off. With payment off, the amount is only read and recorded, without the payment screen. A command-line capture with `--direct` only saves the screenshot.
+
+### JCC in-store terminals (Cloud ECR)
+
+Payments go to a JCC card terminal through JCC's cloud: the app sends the amount to JCC, JCC shows it on the terminal, the customer pays there, and the result comes back. Set it up on **Payment → Terminal: JCC in-store terminal (Cloud ECR)**:
+
+| Setting | |
+| --- | --- |
+| JCC address | Empty = JCC's test environment (`https://devapihub.test-jcc.com.cy/ecrMS`). JCC gives the production address |
+| App Id / App secret | From JCC. The secret is stored **encrypted for the Windows user** (DPAPI) and is never shown, logged or written to the `.json` files. Removing it asks for confirmation |
+| Terminal Id | The terminal's 12-digit id. **Load terminals** lists the active terminals of this App Id |
+| Terminal language | English or Greek on the terminal |
+| The card terminal prints its receipt | Otherwise the receipt text is only returned and saved in the `.json` |
+| Test mode | Test environment only: JCC answers **always approve** or **always decline** by itself without using the terminal, to try the screens |
+
+**Test connection** checks JCC's service, the login (App Id and secret) and that the Terminal Id is one of the account's active terminals.
+
+How a payment runs: the app sends the payment with a unique 12-digit reference (`systemId`, from the date and time) and waits up to 30 s for the terminal; if the customer takes longer it keeps asking JCC every 1.5 s, for up to about 3 minutes. Requests are signed with HMAC-SHA256 as JCC requires. JCC's response codes are mapped to approved (`00`, `01`, `70`, `71`), partially paid (`04`), unknown (`02`, `CA`, `50`, alerts), declined (declined, cancelled, card removed, timeouts, expired card, ...) or failed (setup and technical errors). The log and the `.json` record the JCC transaction id, `systemId`, response code, auth code, receipt and batch numbers, RRN, card type, the last 4 digits of the card and the receipt text; sensitive card data (track 2, PIN data, encrypted card number, expiry date, cardholder name) is dropped as soon as it arrives. If the amount the terminal reports differs from the one sent, a warning is logged.
+
+API details, the signing recipe and the response codes: [docs/jcc-cloud-ecr-notes.md](docs/jcc-cloud-ecr-notes.md).
 
 ### Pressing a POS button after a successful payment
 
@@ -131,7 +152,7 @@ Next to each screenshot a `.json` file with the same name records the transactio
 }
 ```
 
-`status` is one of `approved`, `declined`, `error`, `zero` (nothing to pay), `no_amount` (OCR found no amount) or `read` (payment turned off).
+`status` is one of `approved`, `declined`, `error`, `partial` (only part was paid), `unknown` (no clear answer; can be re-checked), `zero` (nothing to pay), `no_amount` (OCR found no amount) or `read` (payment turned off). With a JCC terminal, `payment` also holds `response_code`, `system_id`, `details` (receipt, batch, RRN, card type, last 4 digits, receipt text, ...) and any `rechecks`.
 
 ### Activity log
 
@@ -272,7 +293,9 @@ src/swift_screen_reader/
   hotkeys.py   system-wide keyboard shortcuts (RegisterHotKey)
   overlay.py   full-screen payment screens (processing, result)
   ocr.py       Windows OCR and finding the amount after the label
-  payment.py   card terminal interface and the simulator
+  payment.py   card terminal interface, the simulator and the JCC terminal
+  jcc.py       JCC Cloud ECR client: HMAC signing, payment, polling, response codes
+  secrets_store.py  DPAPI encryption of the JCC App secret
   tap.py       simulated touch / mouse click on the POS button
   elevation.py administrator detection, restart as administrator, start-at-logon task
   transaction.py  capture -> OCR -> payment run, logging and .json records

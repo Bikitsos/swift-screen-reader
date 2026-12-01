@@ -18,6 +18,8 @@ DEFAULT_HOTKEY_CAPTURE = "Ctrl+Shift+F9"
 DEFAULT_HOTKEY_SELECT = "Ctrl+Shift+F10"
 DEFAULT_HOTKEY_TAP = "Ctrl+Shift+F11"
 DEFAULT_AMOUNT_LABEL = "Subtotal"
+DEFAULT_JCC_URL = "https://devapihub.test-jcc.com.cy/ecrMS"
+SECRET_FIELDS = {"jcc_app_secret"}
 
 
 @dataclass(frozen=True)
@@ -64,6 +66,13 @@ class Settings:
     terminal: str = "simulated"
     simulated_seconds: int = 2
     currency: str = "EUR"
+    jcc_base_url: str = DEFAULT_JCC_URL
+    jcc_app_id: str = ""
+    jcc_app_secret: str = ""  # DPAPI-encrypted ("dpapi:..."), see secrets_store
+    jcc_terminal_id: str = ""
+    jcc_language: str = "en"
+    jcc_print_receipt: bool = True
+    jcc_simulate: str = ""  # "", "A" (always approve) or "D" (always decline); JCC test environment only
     success_auto_close: bool = True
     success_seconds: int = 2
     tap_enabled: bool = True
@@ -75,6 +84,13 @@ class Settings:
 
     def screenshots_dir(self) -> Path:
         return Path(self.output_dir) if self.output_dir else default_screenshots_dir()
+
+    def jcc_config(self):
+        from .jcc import JccConfig
+        from .secrets_store import unprotect
+
+        return JccConfig(self.jcc_base_url.strip(), self.jcc_app_id.strip(), unprotect(self.jcc_app_secret),
+                         self.jcc_terminal_id.strip(), self.jcc_language, self.jcc_print_receipt, self.jcc_simulate)
 
     def output_path(self, override: str | Path | None = None) -> Path:
         """Where the next screenshot goes: `override`, or the folder + file name pattern."""

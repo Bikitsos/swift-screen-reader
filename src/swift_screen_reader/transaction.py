@@ -17,14 +17,16 @@ from PySide6.QtGui import QImage
 
 from . import ocr
 from .config import Settings
-from .payment import APPROVED, DECLINED, ERROR, TERMINALS, create_terminal
+from .payment import APPROVED, DECLINED, ERROR, JCC, PARTIAL, TERMINALS, UNKNOWN, PaymentResult, create_terminal
 
 READING = "reading"
 PAYING = "paying"
 READ = "read"  # OCR only, payment turned off
 NO_AMOUNT = "no_amount"
 ZERO = "zero"
-FINISHED = {READ, NO_AMOUNT, ZERO, APPROVED, DECLINED, ERROR}
+FINISHED = {READ, NO_AMOUNT, ZERO, APPROVED, DECLINED, ERROR, PARTIAL, UNKNOWN}
+PAYMENT_STATUSES = {PAYING, APPROVED, DECLINED, ERROR, PARTIAL, UNKNOWN}
+MAX_AMOUNT = Decimal("99999.99")  # JCC's limit
 # Log every variant read when more than the usual two were needed.
 AGREEING_LOG_THRESHOLD = 2
 
@@ -54,8 +56,13 @@ class Transaction:
     amount: Decimal | None = None
     amount_text: str = ""
     terminal: str = ""
+    terminal_kind: str = ""
     auth_code: str = ""
     terminal_reference: str = ""
+    response_code: str = ""
+    system_id: str = ""
+    payment_details: dict = field(default_factory=dict)
+    rechecks: list = field(default_factory=list)
     payment_ms: int = 0
     finished: datetime | None = None
     dismissed: datetime | None = None
@@ -105,13 +112,22 @@ class Transaction:
             "amount": str(self.amount) if self.amount is not None else None,
             "currency": self.currency,
             "payment": {
-                "requested": self.payment and self.status in (PAYING, APPROVED, DECLINED, ERROR) and bool(self.terminal),
+                "requested": self.payment and self.status in PAYMENT_STATUSES and bool(self.terminal),
                 "terminal": self.terminal,
                 "auth_code": self.auth_code,
                 "terminal_reference": self.terminal_reference,
+                "response_code": self.response_code or None,
+                "system_id": self.system_id or None,
+                "details": self.payment_details or None,
+                "rechecks": self.rechecks or None,
                 "ms": self.payment_ms,
             },
         }
+
+    @property
+    def can_recheck(self) -> bool:
+        """An unclear JCC payment that JCC can be asked about again."""
+        return self.status == UNKNOWN and self.terminal_kind == JCC and bool(self.terminal_reference)
 
 
 class TransactionRunner(QObject):
@@ -119,6 +135,7 @@ class TransactionRunner(QObject):
 
     changed = Signal(object)
     finished = Signal(object)
+    rechecked = Signal(object)
 
     def start(self, image: str, source: str, area: str, settings: Settings) -> Transaction:
         tx = Transaction(
@@ -130,9 +147,32 @@ class TransactionRunner(QObject):
             label=settings.amount_label,
             payment=settings.payment_enabled,
         )
-        terminal_kind, delay = settings.terminal, settings.simulated_seconds
-        threading.Thread(target=self._run, args=(tx, terminal_kind, delay), name=f"tx-{tx.id}", daemon=True).start()
+        threading.Thread(target=self._run, args=(tx, settings), name=f"tx-{tx.id}", daemon=True).start()
         return tx
+
+    def recheck(self, tx: Transaction, settings: Settings) -> None:
+        """Ask JCC again about an unclear payment; emits `rechecked(tx)` when done."""
+        threading.Thread(target=self._recheck, args=(tx, settings), name=f"recheck-{tx.id}", daemon=True).start()
+
+    def _recheck(self, tx: Transaction, settings: Settings) -> None:
+        from .jcc import JccClient
+
+        _log(tx, "checking the payment again with JCC (transaction %s)", tx.terminal_reference)
+        try:
+            outcome = JccClient(settings.jcc_config()).wait(tx.terminal_reference, tx.system_id, limit=8)
+        except Exception as exc:  # noqa: BLE001
+            outcome = None
+            _log(tx, "re-check failed: %s", exc)
+        if outcome is not None:
+            tx.rechecks.append({"at": datetime.now().isoformat(timespec="seconds"), "result": outcome.kind,
+                                "message": outcome.message})
+            if outcome.kind != UNKNOWN:
+                self._apply(tx, PaymentResult(outcome.kind, outcome.message, outcome.auth_code,
+                                              outcome.transaction_id or tx.terminal_reference, outcome.response_code,
+                                              outcome.system_id or tx.system_id, outcome.details))
+            _log(tx, "re-check: %s (%s)", outcome.kind.upper(), outcome.message)
+        _save(tx)
+        self.rechecked.emit(tx)
 
     def dismiss(self, tx: Transaction, by: str = "operator") -> None:
         tx.dismissed = datetime.now()
@@ -152,18 +192,20 @@ class TransactionRunner(QObject):
             _log(tx, "tapped the POS button at %s in %s (%s)", point, target or "?", method)
         _save(tx)
 
-    def _run(self, tx: Transaction, terminal_kind: str, delay: float) -> None:
+    def _run(self, tx: Transaction, settings: Settings) -> None:
         try:
-            self._process(tx, terminal_kind, delay)
+            self._process(tx, settings)
         except Exception as exc:  # noqa: BLE001 - a broken step must never leave the screen locked
             logging.exception("Transaction %s failed unexpectedly", tx.id)
-            tx.status, tx.message = ERROR, f"Unexpected error: {exc}"
+            # Once the payment was sent, an exception doesn't mean it failed.
+            tx.status = UNKNOWN if tx.status == PAYING else ERROR
+            tx.message = f"Unexpected error: {exc}"
         tx.finished = datetime.now()
         _log(tx, "finished: %s%s", tx.status, f" ({tx.message})" if tx.message else "")
         _save(tx)
         self.finished.emit(tx)
 
-    def _process(self, tx: Transaction, terminal_kind: str, delay: float) -> None:
+    def _process(self, tx: Transaction, settings: Settings) -> None:
         _log(tx, "started (source: %s, area: %s, image: %s)", tx.source, tx.area, tx.image)
         self.changed.emit(tx)
         try:
@@ -190,19 +232,36 @@ class TransactionRunner(QObject):
         if tx.amount <= 0:
             tx.status, tx.message = ZERO, f"{tx.label} is {tx.amount_display}; nothing to charge"
             return
+        if tx.amount > MAX_AMOUNT:
+            tx.status, tx.message = ERROR, f"{tx.amount_display} is more than a card payment allows ({MAX_AMOUNT})"
+            return
 
-        terminal = create_terminal(terminal_kind, delay)
-        tx.terminal = TERMINALS.get(terminal_kind, terminal.name)
+        terminal = create_terminal(settings)
+        tx.terminal_kind = settings.terminal
+        tx.terminal = TERMINALS.get(settings.terminal, terminal.name)
+        if settings.terminal == JCC:
+            config = settings.jcc_config()
+            tx.terminal += f" {config.terminal_id}" + (f" [test: always {'approve' if config.simulate == 'A' else 'decline'}]"
+                                                         if config.simulate else "")
         tx.status = PAYING
         _log(tx, "payment request %s sent to %s", tx.amount_display, tx.terminal)
         self.changed.emit(tx)
         started = time.perf_counter()
         payment = terminal.charge(tx.amount, tx.currency, tx.id)
         tx.payment_ms = round((time.perf_counter() - started) * 1000)
+        self._apply(tx, payment)
+        _log(tx, "payment %s in %d ms (code %s, auth code %s, reference %s, systemId %s): %s", payment.status.upper(),
+             tx.payment_ms, payment.response_code or "-", payment.auth_code or "-",
+             payment.terminal_reference or "-", payment.system_id or "-", payment.message)
+        if payment.details.get("amount_mismatch"):
+            logging.warning("TX %s: amount mismatch: %s", tx.id, payment.details["amount_mismatch"])
+
+    @staticmethod
+    def _apply(tx: Transaction, payment: PaymentResult) -> None:
         tx.status, tx.message = payment.status, payment.message
         tx.auth_code, tx.terminal_reference = payment.auth_code, payment.terminal_reference
-        _log(tx, "payment %s in %d ms (auth code %s, reference %s): %s", payment.status.upper(), tx.payment_ms,
-             payment.auth_code or "-", payment.terminal_reference or "-", payment.message)
+        tx.response_code, tx.system_id = payment.response_code, payment.system_id
+        tx.payment_details = payment.details
 
 
 def _log(tx: Transaction, message: str, *args) -> None:

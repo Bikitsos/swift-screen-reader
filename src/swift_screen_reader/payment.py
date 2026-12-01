@@ -1,18 +1,21 @@
-"""Card payment terminals. Only a simulator for now; a real terminal will implement `PaymentTerminal`."""
+"""Card payment terminals: a simulator and JCC in-store terminals through JCC Cloud ECR."""
 
 from __future__ import annotations
 
 import random
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 
 APPROVED = "approved"
 DECLINED = "declined"
 ERROR = "error"
+PARTIAL = "partial"  # only part of the amount was paid
+UNKNOWN = "unknown"  # the request may have reached the terminal but no clear answer came back
 
 SIMULATED = "simulated"
-TERMINALS = {SIMULATED: "Simulated terminal (always approves)"}
+JCC = "jcc"
+TERMINALS = {SIMULATED: "Simulated terminal (always approves)", JCC: "JCC in-store terminal (Cloud ECR)"}
 
 
 @dataclass(frozen=True)
@@ -20,7 +23,10 @@ class PaymentResult:
     status: str
     message: str
     auth_code: str = ""
-    terminal_reference: str = ""
+    terminal_reference: str = ""  # JCC: the Cloud ECR transaction id, used to check the payment again
+    response_code: str = ""
+    system_id: str = ""
+    details: dict = field(default_factory=dict)
 
     @property
     def approved(self) -> bool:
@@ -52,7 +58,33 @@ class SimulatedTerminal(PaymentTerminal):
         )
 
 
-def create_terminal(kind: str, delay_seconds: float) -> PaymentTerminal:
-    if kind == SIMULATED:
-        return SimulatedTerminal(delay_seconds)
-    raise ValueError(f"Unknown payment terminal {kind!r}")
+class JccTerminal(PaymentTerminal):
+    name = "JCC in-store terminal"
+
+    def __init__(self, config) -> None:
+        self.config = config
+
+    def charge(self, amount: Decimal, currency: str, reference: str) -> PaymentResult:
+        from . import jcc
+
+        problems = self.config.problems()
+        if problems:
+            return PaymentResult(ERROR, "JCC is not set up: " + "; ".join(problems) + " (Payment page).")
+        try:
+            outcome = jcc.JccClient(self.config).pay(amount, currency, jcc.new_system_id())
+        except Exception as exc:  # noqa: BLE001 - must not raise; we can't tell whether it was sent
+            return PaymentResult(UNKNOWN, f"Unexpected error talking to JCC: {exc}. Check the card terminal.")
+        final = jcc.cents_to_amount(outcome.details.get("finalAmount"))
+        details = dict(outcome.details)
+        if outcome.kind == APPROVED and final is not None and final not in (amount, Decimal("0.00")):
+            details["amount_mismatch"] = f"asked {amount}, terminal reports {final}"
+        return PaymentResult(outcome.kind, outcome.message, outcome.auth_code, outcome.transaction_id,
+                             outcome.response_code, outcome.system_id, details)
+
+
+def create_terminal(settings) -> PaymentTerminal:
+    if settings.terminal == SIMULATED:
+        return SimulatedTerminal(settings.simulated_seconds)
+    if settings.terminal == JCC:
+        return JccTerminal(settings.jcc_config())
+    raise ValueError(f"Unknown payment terminal {settings.terminal!r}")
