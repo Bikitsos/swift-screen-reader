@@ -6,6 +6,8 @@ simulated terminal in [payment.py](../src/swift_screen_reader/payment.py) with J
 - Swagger UI: https://devapihub.test-jcc.com.cy/swagger/index.html
 - OpenAPI spec (3.0.4): https://devapihub.test-jcc.com.cy/swagger/v1/swagger.json (a copy is saved next to
   these notes as [jcc-cloud-ecr-swagger.json](jcc-cloud-ecr-swagger.json))
+- Files received from JCC (Postman collection, Postman environment, example request body): redacted copies in
+  [docs/jcc/](jcc/), originals with credentials in `docs/private/` (git-ignored)
 - API: "JCC Cloud ECR API" v1: "A Web API for managing transactions on POSs connected over the Cloud ECR solution"
 - Base URL (test): `https://devapihub.test-jcc.com.cy/ecrms/api/v1`
 - The production URL is not in the spec; ask JCC.
@@ -29,21 +31,44 @@ Every call except `Health/Get` answers `401 Unauthorized` / `403 Forbidden` with
 
 ## Authentication: HMAC
 
-- Security scheme `HMAC`, header value documented only as `hmacauth {hmac_encypeted_text}`.
-- Credentials: an **AppId** (6-10 digits: "the MasterChain, Chain, Merchant or Outlet Id") and an
-  **AppSecret** ("a Guid", stored base64; pattern is base64). Both come from JCC.
-- **The spec doesn't say how the signature is built** (which fields, order, hash, nonce/timestamp).
-  The `hmacauth` name matches the common ASP.NET "HMAC authentication" sample, which is probably what they use:
-  ```
-  Authorization: hmacauth {AppId}:{signature}:{nonce}:{timestamp}
-  signature = base64( HMAC-SHA256( key = base64decode(AppSecret),
-              data = AppId + HTTP method + url-encoded lower-case request URI + timestamp (unix seconds)
-                     + nonce + base64(MD5(body)) [only when there is a body] ) )
-  ```
-  **Get the exact recipe (and a sample request with its expected header) from JCC before coding it.**
+Confirmed from JCC's Postman collection ([docs/jcc/](jcc/), pre-request script of the "ECR API" folder):
+
+```
+Authorization: hmacauth {appId}:{signature}:{nonce}:{timestamp}
+
+timestamp = Unix time in MILLISECONDS (moment().valueOf())
+nonce     = random UUID v4 (e.g. 3f2b...-....), new for every request
+uri       = encodeURIComponent(FULL request URL incl. scheme, host and query).toLowerCase()
+            e.g. "https%3a%2f%2fdevapihub.test-jcc.com.cy%2fecrms%2fapi%2fv1%2ftransaction%2fnewtransaction"
+bodyHash  = base64( SHA-256( exact body string sent ) )      -- "" when there is no body (GET)
+raw       = appId + METHOD + uri + timestamp + nonce + bodyHash   (METHOD upper case, e.g. "POST")
+signature = base64( HMAC-SHA256( key = base64decode(appSecret), message = UTF-8(raw) ) )
+```
+
+Implementation notes:
+- Hash **exactly the bytes we send** (serialize the JSON once, hash it, send that same string).
+- `encodeURIComponent` leaves `A-Z a-z 0-9 - _ . ! ~ * ' ( )` unencoded; in Python use
+  `urllib.parse.quote(url, safe="-_.!~*'()").lower()`. Lower-casing happens **after** encoding (`%2F` → `%2f`).
+- The secret is the base64 text of a GUID; the HMAC key is the decoded bytes (i.e. the GUID's ASCII text).
+- The `/AppSecrets/*` endpoints use a different login: an OAuth2 client-credentials bearer token from the
+  JCC Identity Server (`{tokenIdentityServerBaseUrl}/connect/token`, client `cloudECR`, scope `api.cloudECR`).
+  That is JCC's internal API for managing secrets; the app does not need it.
 - Callbacks from JCC to our `callbackURL` are HMAC-signed too, so we'd need to verify them the same way.
 - The AppSecret is a credential: store it encrypted (Windows DPAPI), never in `settings.json` as plain text
   and never in logs.
+
+## Test environment (from JCC's Postman environment and Body.txt)
+
+| Item | Value |
+| --- | --- |
+| Base URL | `https://devapihub.test-jcc.com.cy/ecrMS` + `/api/v1/...` (same as the Swagger server `.../ecrms/api/v1`) |
+| appId | `0001100049` (also listed as the Ingenico appId); a Verifone test appId `895623` also exists |
+| appSecret | in the original environment file only: `docs/private/Cloud Enviroment.json` (not committed) |
+| Test terminal | `000110004964` (Body.txt) |
+| Example call | Body.txt: Payment of `41` with `"posSimRespType": "A"` (dummy approval), `runAsync: false`, `systemId: "13"`, `prepareReceiptIndicator: true` |
+
+The committed copies in [docs/jcc/](jcc/) have all secrets replaced with `<redacted>`. The originals are kept
+in `docs/private/`, which is git-ignored. Never commit them: the repository is public.
 
 ## NewTransaction request
 
@@ -205,8 +230,10 @@ succeeded, `07` admin approved (keep alive), `15` close batch succeeded.
 
 ## Questions for JCC
 
-1. The exact HMAC signature recipe and a worked example (headers and expected value).
-2. Test credentials (AppId, AppSecret) and a test Terminal Id; the production base URL.
+1. ~~The exact HMAC signature recipe~~: answered by the Postman collection (see Authentication). Still ask for one
+   worked example (raw string and expected signature) to unit-test our implementation against.
+2. ~~Test credentials and a test Terminal Id~~: received (see Test environment). Still needed: the production base URL
+   and production credentials.
 3. The unit of `finalAmount` (the examples don't match the request amounts).
 4. Whether `results` can hold several entries (intermediate `CA`?) and which one is final.
 5. What happens with a repeated `systemId` (code `02`?), and whether it must be unique per terminal, per day or forever.

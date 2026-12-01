@@ -1,0 +1,47 @@
+POST: {{BaseURL_ECR}}/api/v1/Transaction/NewTransaction
+
+
+{
+ "posSimRespType": "A",  
+  "systemId": "13",
+  "runAsync": false,
+  "terminalId": "000110004964",
+  "transactionType": "Payment",
+  "payload": {
+    "amount": 41,
+    "tipAmount": null,
+    "cashBackAmount": null,
+    "origReferNumber": null,
+    "authNo": null,
+    "roomNo": null,
+    "checkOutDate": null,
+    "extTerminalId": null,
+    "extMerchantId": null,
+    "receiptContent": "null",
+    "prepareReceiptIndicator": true,
+    "language": null,
+    "currencyCode": null,
+    "cashierId": null,
+    "returnPanEncrypted": false,
+    "supplyCvmResult": false,
+    "bocLoyaltyItems": null,
+    "password": null,
+    "messageCode": null,
+    "messageType": null,
+    "length": null,
+    "agreementNumber": null,
+    "agreementDate": null,
+    "sessionId": null,
+    "eacAccountNumber": null,
+    "eacPhoneNumber": null,
+    "eacPaymentFlag": null,
+    "eacBeneficiaryOutlet": null,
+    "numberOfInstallments": null,
+    "firstInstallmentDate": null,
+    "binReceipt": false,
+    "dccAlertSupport": false,
+    "tokenNo": null,
+    "telephoneNo": null,
+    "emailAddress": null
+  }
+}

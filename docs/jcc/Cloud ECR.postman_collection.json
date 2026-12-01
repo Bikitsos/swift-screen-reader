@@ -1,0 +1,349 @@
+{
+	"info": {
+		"_postman_id": "42c0ea33-c84c-47c0-bb04-1716e88e2cdf",
+		"name": "Cloud ECR",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+		"_exporter_id": "9591251"
+	},
+	"item": [
+		{
+			"name": "ECR API",
+			"item": [
+				{
+					"name": "NewTransaction",
+					"protocolProfileBehavior": {
+						"followOriginalHttpMethod": true
+					},
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n  \"systemId\": \"852148\",\r\n  \"runAsync\": false,\r\n  \"terminalId\": \"000025901004\",\r\n  \"transactionType\": \"Payment\",\r\n  \"payload\": {\r\n    \"amount\": 69.50,\r\n    \"tipAmount\": 2.50,\r\n    \"cashBackAmount\": 25,\r\n    \"origReferNumber\": null,\r\n    \"authNo\": null,\r\n    \"roomNo\": null,\r\n    \"checkOutDate\": null,\r\n    \"extTerminalId\": null,\r\n    \"extMerchantId\": null,\r\n    \"receiptContent\": null,\r\n    \"prepareReceiptIndicator\": false,\r\n    \"language\": null,\r\n    \"currencyCode\": null,\r\n    \"cashierId\": null,\r\n    \"returnPanEncrypted\": false,\r\n    \"supplyCvmResult\": false,\r\n    \"bocLoyaltyItems\": null,\r\n    \"password\": null,\r\n    \"messageCode\": null,\r\n    \"messageType\": null,\r\n    \"length\": null,\r\n    \"agreementNumber\": null,\r\n    \"agreementDate\": null,\r\n    \"sessionId\": null,\r\n    \"eacAccountNumber\": null,\r\n    \"eacPhoneNumber\": null,\r\n    \"eacPaymentFlag\": null,\r\n    \"eacBeneficiaryOutlet\": null,\r\n    \"numberOfInstallments\": null,\r\n    \"firstInstallmentDate\": null,\r\n    \"binReceipt\": false,\r\n    \"dccAlertSupport\": false,\r\n    \"tokenNo\": null,\r\n    \"telephoneNo\": null,\r\n    \"emailAddress\": null\r\n  }\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{BaseURL_ECR}}/api/v1/Transaction/NewTransaction",
+							"host": [
+								"{{BaseURL_ECR}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"Transaction",
+								"NewTransaction"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Status",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{BaseURL_ECR}}/api/v1/Transaction/GetTransaction?id=d779e5be-9a77-4dc1-0d2a-08dcd88203fb",
+							"host": [
+								"{{BaseURL_ECR}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"Transaction",
+								"GetTransaction"
+							],
+							"query": [
+								{
+									"key": "id",
+									"value": "d779e5be-9a77-4dc1-0d2a-08dcd88203fb"
+								}
+							]
+						}
+					},
+					"response": []
+				}
+			],
+			"auth": {
+				"type": "apikey",
+				"apikey": [
+					{
+						"key": "value",
+						"value": "{{hmacKey}}",
+						"type": "string"
+					},
+					{
+						"key": "key",
+						"value": "Authorization",
+						"type": "string"
+					}
+				]
+			},
+			"event": [
+				{
+					"listen": "prerequest",
+					"script": {
+						"type": "text/javascript",
+						"packages": {},
+						"exec": [
+							"function interpolate (value) {\r",
+							"    const {Property} = require('postman-collection');\r",
+							"    return Property.replaceSubstitutions(value, pm.variables.toObject());\r",
+							"}\r",
+							"\r",
+							"var uuid = require('uuid');\r",
+							"var moment = require(\"moment\")\r",
+							"\r",
+							"var hmacPrefix = \"hmacauth\";\r",
+							"var appId = pm.environment.get(\"appId\");\r",
+							"var apiKey = pm.environment.get(\"appSecret\");\r",
+							"// var appId = \"895624\";\r",
+							"// var apiKey = \"<redacted>\";\r",
+							"\r",
+							"var requestURI = encodeURIComponent(pm.environment.values.substitute(pm.request.url, null, false).toString()).toLowerCase();\r",
+							"var requestMethod = pm.request.method;\r",
+							"var requestTimeStamp = moment(new Date()).valueOf(); //Milliseconds\r",
+							"var nonce = uuid.v4();\r",
+							"var requestContentBase64String = \"\";\r",
+							"var bodyString = interpolate(pm.request.body.toString());\r",
+							"\r",
+							"if (bodyString) {\r",
+							"    //var md5 = CryptoJS.MD5(bodyString);\r",
+							"    var sha256 = require('crypto-js').SHA256(bodyString);\r",
+							"    //var sha256 = CryptoJS.SHA256(pm.request.body.toString());\r",
+							"    requestContentBase64String = require('crypto-js').enc.Base64.stringify(sha256);\r",
+							"}\r",
+							"\r",
+							"var signatureRawData  = appId + requestMethod + requestURI + requestTimeStamp +  nonce + requestContentBase64String; //check\r",
+							"var secretByteArray = require('crypto-js').enc.Base64.parse(apiKey);\r",
+							"var signature = require('crypto-js').enc.Utf8.parse(signatureRawData);\r",
+							"var signatureBytes = require('crypto-js').HmacSHA256(signature,secretByteArray);\r",
+							"var requestSignatureBase64String = require('crypto-js').enc.Base64.stringify(signatureBytes);\r",
+							"\r",
+							"var hmacKey = hmacPrefix + \" \" + appId + \":\" + requestSignatureBase64String + \":\" + nonce + \":\" + requestTimeStamp;\r",
+							"pm.environment.set(\"hmacKey\", hmacKey);\r",
+							"\r",
+							"pm.environment.set(\"appId\", appId);\r",
+							"pm.environment.set(\"requestMethod\", requestMethod);\r",
+							"pm.environment.set(\"requestURI\", requestURI);\r",
+							"pm.environment.set(\"requestTimeStamp\", requestTimeStamp);\r",
+							"pm.environment.set(\"nonce\", nonce);\r",
+							"pm.environment.set(\"requestContentBase64String\", requestContentBase64String);\r",
+							"pm.environment.set(\"bodyString\", bodyString);\r",
+							"\r",
+							"console.log(\"data2:  \"+signatureRawData);\r",
+							"console.log(\"requestSignatureBase64String:  \"+requestSignatureBase64String);\r",
+							"console.log(requestMethod);\r",
+							"console.log(requestURI);\r",
+							"console.log(requestTimeStamp);\r",
+							"console.log(nonce);\r",
+							"console.log(requestContentBase64String);"
+						]
+					}
+				},
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"packages": {},
+						"exec": [
+							""
+						]
+					}
+				}
+			]
+		},
+		{
+			"name": "Application Secrets (Internal API)",
+			"item": [
+				{
+					"name": "Add Secret",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n  \"appId\": \"1234567542\",\r\n  \"appSecret\": \"<redacted>\"\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{BaseURL_ECR}}/api/v1/AppSecrets/AddSecret",
+							"host": [
+								"{{BaseURL_ECR}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"AppSecrets",
+								"AddSecret"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get Secret",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{BaseURL_ECR}}/api/v1/AppSecrets/GetSecret?appId=1234567542",
+							"host": [
+								"{{BaseURL_ECR}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"AppSecrets",
+								"GetSecret"
+							],
+							"query": [
+								{
+									"key": "appId",
+									"value": "1234567542"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Update Secret",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "raw",
+							"raw": "{\r\n  \"appId\": \"1234567542\",\r\n  \"appSecret\": \"<redacted>\"\r\n}",
+							"options": {
+								"raw": {
+									"language": "json"
+								}
+							}
+						},
+						"url": {
+							"raw": "{{BaseURL_ECR}}/api/v1/AppSecrets/UpdateSecret",
+							"host": [
+								"{{BaseURL_ECR}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"AppSecrets",
+								"UpdateSecret"
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Delete Secret",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{BaseURL_ECR}}/api/v1/AppSecrets/DeleteSecret?appId=1234567542",
+							"host": [
+								"{{BaseURL_ECR}}"
+							],
+							"path": [
+								"api",
+								"v1",
+								"AppSecrets",
+								"DeleteSecret"
+							],
+							"query": [
+								{
+									"key": "appId",
+									"value": "1234567542"
+								}
+							]
+						}
+					},
+					"response": []
+				}
+			],
+			"description": "This is a collection of the web APi calls that will handle all the Application Secrets for the HMAC authentication for the ECR web API methods\n\nThis is an internal web API and is protected with the JCC Identity Server",
+			"auth": {
+				"type": "bearer",
+				"bearer": [
+					{
+						"key": "token",
+						"value": "{{token}}",
+						"type": "string"
+					}
+				]
+			},
+			"event": [
+				{
+					"listen": "prerequest",
+					"script": {
+						"type": "text/javascript",
+						"packages": {},
+						"exec": [
+							"var getToken = true;\r",
+							"\r",
+							"if (pm.environment.get('tokenExpiry') && pm.environment.get('tokenExpiry') > (new Date()).getTime()) {\r",
+							"    getToken = false;\r",
+							"}\r",
+							"\r",
+							"if (getToken === true) {\r",
+							"    const echoPostRequest = {\r",
+							"        url: pm.environment.get('tokenIdentityServerBaseUrl') + '/connect/token',\r",
+							"        method: 'POST',\r",
+							"        header: {\r",
+							"            'Accept': '*/*',\r",
+							"            'Content-Type': 'application/x-www-form-urlencoded',\r",
+							"        },\r",
+							"        body: {\r",
+							"            mode: 'urlencoded',\r",
+							"            urlencoded : [\r",
+							"                { key: 'client_id', value: pm.environment.get('tokenClient')},\r",
+							"                { key: 'client_secret', value: pm.environment.get('tokenSecret')},\r",
+							"                { key: 'scope', value: pm.environment.get('tokenScope')},\r",
+							"                { key: 'grant_type', value: 'client_credentials'}\r",
+							"            ]\r",
+							"        }\r",
+							"    };\r",
+							"\r",
+							"    pm.sendRequest(echoPostRequest, function (err, res) {\r",
+							"        if (err !== null) {\r",
+							"            console.log(\"error: \" + err);\r",
+							"        } else {\r",
+							"            var responseJson = res.json();\r",
+							"            if (responseJson.error !== undefined) {\r",
+							"                console.log(\"result error: \" + responseJson.error);\r",
+							"            } else {\r",
+							"                pm.environment.set('token', responseJson.access_token)\r",
+							"                var expiryDate = new Date();\r",
+							"                expiryDate.setSeconds(expiryDate.getSeconds() + responseJson.expires_in);\r",
+							"                pm.environment.set('tokenExpiry', expiryDate.getTime());\r",
+							"            }\r",
+							"        }        \r",
+							"    });\r",
+							"}"
+						]
+					}
+				},
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"packages": {},
+						"exec": [
+							""
+						]
+					}
+				}
+			]
+		}
+	]
+}
