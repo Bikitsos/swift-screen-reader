@@ -11,12 +11,14 @@ import sys
 import threading
 import time
 from dataclasses import asdict
+from decimal import Decimal
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QCloseEvent, QColor, QDesktopServices, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QApplication,
     QCheckBox,
     QComboBox,
@@ -26,6 +28,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
+    QHeaderView,
     QInputDialog,
     QKeySequenceEdit,
     QLabel,
@@ -39,8 +42,11 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSpinBox,
+    QSplitter,
     QStackedWidget,
     QSystemTrayIcon,
+    QTableWidget,
+    QTableWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -59,6 +65,7 @@ from .config import (
 )
 from .jcc import JccClient
 from .admin import PasswordGate, hash_password
+from .history import clean_history, clean_logs, format_size, load_transactions, update_record_after_recheck, usage
 from .secrets_store import protect
 from .hotkeys import HotkeyManager, display
 from .ocr import OcrError, recognize
@@ -92,6 +99,68 @@ STATUS_TEXT = {
 JCC_LANGUAGES = {"en": "English", "el": "Ελληνικά (Greek)"}
 JCC_SIMULATE = {"": "Off: use the real terminal", "A": "Always approve (no terminal)", "D": "Always decline (no terminal)",
                 "R": "Random: 80% approve, 20% decline (no terminal)"}
+
+# Pages anyone can open; the others need the settings password.
+OPEN_PAGES = {0, 1}
+HISTORY_COLUMNS = ["Time", "Amount", "Result", "Code", "Auth code", "Reference", "Source", "Details"]
+HISTORY_FILTERS = {"all": "All", "approved": "Approved", "failed": "Declined or failed",
+                   "attention": "Partial or unknown", "other": "Not charged (no amount, 0.00, payment off)"}
+HISTORY_FILTER_STATUSES = {"all": None, "approved": {APPROVED}, "failed": {DECLINED, ERROR},
+                           "attention": {PARTIAL, UNKNOWN}, "other": {NO_AMOUNT, ZERO, READ}}
+
+
+def _history_values(record: dict) -> list[str]:
+    payment = record.get("payment") or {}
+    started = (record.get("started") or "").replace("T", " ")[:19]
+    amount = format_amount(Decimal(record["amount"]), record.get("currency") or "") if record.get("amount") else "-"
+    return [
+        started,
+        amount,
+        STATUS_TEXT.get(record.get("status"), record.get("status") or "?"),
+        payment.get("response_code") or "",
+        payment.get("auth_code") or "",
+        payment.get("system_id") or "",
+        record.get("source") or "",
+        payment.get("operator_message") or record.get("message") or "",
+    ]
+
+
+def _history_details(record: dict) -> str:
+    payment = record.get("payment") or {}
+    details = payment.get("details") or {}
+    ocr = record.get("ocr") or {}
+    values = _history_values(record)
+    lines = [
+        f"{values[2]}   {values[1]}",
+        f"Time:            {values[0]}   (source: {values[6]})",
+    ]
+    if payment.get("operator_message"):
+        lines.append(f"Shown to staff:  {payment['operator_message']}")
+    if record.get("message"):
+        lines.append(f"Details:         {record['message']}")
+    if payment.get("terminal"):
+        lines.append(f"Terminal:        {payment['terminal']}")
+    for label, value in (("Response code", payment.get("response_code")), ("Auth code", payment.get("auth_code")),
+                         ("Reference", payment.get("system_id")), ("JCC transaction", payment.get("terminal_reference")),
+                         ("Receipt no.", details.get("receiptNo")), ("Batch no.", details.get("batchNo")),
+                         ("RRN", details.get("rrnFinancialAuthorization")), ("Card", " ".join(
+                             p for p in (details.get("cardProduct"), f"****{details['accountNumber']}"
+                                         if details.get("accountNumber") else "") if p))):
+        if value:
+            lines.append(f"{label + ':':<17}{value}")
+    if record.get("closed_by"):
+        lines.append(f"Screen closed:   {record['closed_by']} at {(record.get('dismissed') or '').replace('T', ' ')[:19]}")
+    tap = record.get("auto_tap") or {}
+    if tap:
+        lines.append(f"POS button:      {'failed: ' + tap['error'] if tap.get('error') else 'pressed'} at {tap.get('point')}")
+    for check in payment.get("rechecks") or []:
+        lines.append(f"Re-checked:      {check.get('at', '').replace('T', ' ')}: {check.get('result')} ({check.get('message')})")
+    lines.append(f"OCR read:        {' | '.join(ocr.get('lines') or []) or '-'}  (label {ocr.get('label')!r}, "
+                 f"{ocr.get('ms', 0)} ms)")
+    lines.append(f"Screenshot:      {record.get('image')}")
+    if details.get("transactionReceiptTicket"):
+        lines += ["", "Card terminal receipt:", details["transactionReceiptTicket"].rstrip()]
+    return "\n".join(lines)
 
 STYLE = """
 #nav { border: none; background: palette(alternate-base); font-size: 11pt; padding: 6px; outline: 0; }
@@ -249,6 +318,7 @@ class MainWindow(QMainWindow):
         self.pages = QStackedWidget()
         for name, page in (
             ("Home", self._build_home_page()),
+            ("Transactions", self._build_transactions_page()),
             ("Capture", self._build_capture_page()),
             ("Payment", self._build_payment_page()),
             ("Shortcuts", self._build_shortcuts_page()),
@@ -285,6 +355,187 @@ class MainWindow(QMainWindow):
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setWidget(content)
         return scroll, layout
+
+    def _build_transactions_page(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(24, 18, 24, 18)
+        heading = QLabel("Transactions")
+        heading.setObjectName("pageTitle")
+        layout.addWidget(heading)
+        layout.addWidget(_hint("Every capture with its amount and payment result, newest first. "
+                               "Select one to see the details."))
+
+        self.tx_filter = QComboBox()
+        for key, name in HISTORY_FILTERS.items():
+            self.tx_filter.addItem(name, key)
+        self.tx_filter.currentIndexChanged.connect(self._fill_history)
+        self.tx_search = QLineEdit()
+        self.tx_search.setPlaceholderText("Search amount, code, reference, auth code...")
+        self.tx_search.setClearButtonEnabled(True)
+        self.tx_search.textChanged.connect(self._fill_history)
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self.refresh_history)
+        top = QHBoxLayout()
+        top.addWidget(QLabel("Show:"))
+        top.addWidget(self.tx_filter)
+        top.addWidget(self.tx_search, 1)
+        top.addWidget(refresh)
+        layout.addLayout(top)
+        self.tx_summary = QLabel()
+        self.tx_summary.setStyleSheet("font-weight: bold;")
+        layout.addWidget(self.tx_summary)
+
+        self.history_table = QTableWidget(0, len(HISTORY_COLUMNS))
+        self.history_table.setHorizontalHeaderLabels(HISTORY_COLUMNS)
+        self.history_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.history_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.history_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.history_table.verticalHeader().setVisible(False)
+        self.history_table.setAlternatingRowColors(True)
+        header = self.history_table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(len(HISTORY_COLUMNS) - 1, QHeaderView.ResizeMode.Stretch)
+        self.history_table.itemSelectionChanged.connect(self._show_history_details)
+        self.history_table.doubleClicked.connect(lambda _: self._open_history_file("image"))
+
+        self.history_details = QPlainTextEdit()
+        self.history_details.setReadOnly(True)
+        self.history_details.setPlaceholderText("Select a transaction to see its details.")
+        splitter = QSplitter(Qt.Orientation.Vertical)
+        splitter.addWidget(self.history_table)
+        splitter.addWidget(self.history_details)
+        splitter.setSizes([380, 220])
+        layout.addWidget(splitter, 1)
+
+        self.history_open_image = QPushButton("Open screenshot")
+        self.history_open_image.clicked.connect(lambda: self._open_history_file("image"))
+        self.history_open_json = QPushButton("Open details (.json)")
+        self.history_open_json.clicked.connect(lambda: self._open_history_file("_json"))
+        self.history_recheck = QPushButton("Check payment again")
+        self.history_recheck.setToolTip("Ask JCC how this payment ended")
+        self.history_recheck.clicked.connect(self._recheck_history)
+        folder = QPushButton("Screenshots folder")
+        folder.clicked.connect(self.open_folder)
+        layout.addLayout(_row(self.history_open_image, self.history_open_json, self.history_recheck, folder))
+        self._history: list[dict] = []
+        self._history_shown: list[dict] = []
+        self._update_history_buttons()
+        return page
+
+    def refresh_history(self) -> None:
+        self._history = load_transactions(self.settings.screenshots_dir())
+        self._fill_history()
+
+    def _fill_history(self) -> None:
+        if not hasattr(self, "history_table"):
+            return
+        wanted = HISTORY_FILTER_STATUSES[self.tx_filter.currentData() or "all"]
+        needle = self.tx_search.text().strip().lower()
+        selected = self._selected_history()
+        rows = []
+        for record in self._history:
+            if wanted is not None and record.get("status") not in wanted:
+                continue
+            values = _history_values(record)
+            if needle and needle not in " ".join(values).lower():
+                continue
+            rows.append((record, values))
+        self._history_shown = [r for r, _ in rows]
+
+        table = self.history_table
+        table.setUpdatesEnabled(False)
+        table.setRowCount(len(rows))
+        for row, (record, values) in enumerate(rows):
+            color = QColor(STATUS_COLORS.get(record.get("status"), "#888"))
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(value)
+                if column == 2:
+                    item.setForeground(color)
+                    font = item.font()
+                    font.setBold(True)
+                    item.setFont(font)
+                if column == 1:
+                    item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                table.setItem(row, column, item)
+        table.setUpdatesEnabled(True)
+
+        approved = [r for r, _ in rows if r.get("status") == APPROVED]
+        totals: dict[str, Decimal] = {}
+        for record in approved:
+            try:
+                currency = record.get("currency") or ""
+                totals[currency] = totals.get(currency, Decimal("0")) + Decimal(record.get("amount") or "0")
+            except ArithmeticError:
+                pass
+        total_text = ", ".join(format_amount(v, c) for c, v in totals.items()) or "-"
+        self.tx_summary.setText(f"{len(rows)} transaction(s) shown   \u00b7   {len(approved)} approved   \u00b7   "
+                                f"approved total {total_text}")
+        if selected is not None and selected in self._history_shown:
+            table.selectRow(self._history_shown.index(selected))
+        else:
+            self.history_details.clear()
+        self._update_history_buttons()
+
+    def _selected_history(self) -> dict | None:
+        rows = self.history_table.selectionModel().selectedRows() if hasattr(self, "history_table") else []
+        if not rows or rows[0].row() >= len(self._history_shown):
+            return None
+        return self._history_shown[rows[0].row()]
+
+    def _show_history_details(self) -> None:
+        record = self._selected_history()
+        self._update_history_buttons()
+        if record is None:
+            self.history_details.clear()
+            return
+        self.history_details.setPlainText(_history_details(record))
+
+    def _update_history_buttons(self) -> None:
+        record = self._selected_history()
+        self.history_open_image.setEnabled(bool(record and Path(record.get("image") or "").exists()))
+        self.history_open_json.setEnabled(record is not None)
+        payment = (record or {}).get("payment") or {}
+        can_recheck = bool(record and record.get("status") == UNKNOWN and payment.get("terminal_reference")
+                           and "JCC" in (payment.get("terminal") or ""))
+        self.history_recheck.setVisible(can_recheck)
+
+    def _open_history_file(self, key: str) -> None:
+        record = self._selected_history()
+        if record and record.get(key) and Path(record[key]).exists():
+            self._open_path(record[key])
+
+    def _recheck_history(self) -> None:
+        record = self._selected_history()
+        if record is None:
+            return
+        payment = record.get("payment") or {}
+        reference, system_id = payment.get("terminal_reference"), payment.get("system_id") or ""
+        self.history_recheck.setEnabled(False)
+        self.history_recheck.setText("Checking...")
+        logging.info("TX %s: checking the payment again with JCC from Transactions (transaction %s)",
+                     record.get("id"), reference)
+        config = self.settings.jcc_config()
+
+        def done(outcome) -> None:
+            self.history_recheck.setEnabled(True)
+            self.history_recheck.setText("Check payment again")
+            if isinstance(outcome, Exception):
+                logging.error("TX %s: re-check failed: %s", record.get("id"), outcome)
+                QMessageBox.warning(self, APP_NAME, f"Could not check the payment.\n\n{outcome}")
+                return
+            update_record_after_recheck(Path(record["_json"]), outcome)
+            logging.info("TX %s: re-check: %s (%s)", record.get("id"), outcome.kind.upper(), outcome.message)
+            self.refresh_history()
+            if outcome.kind != UNKNOWN:
+                QMessageBox.information(self, APP_NAME, f"{STATUS_TEXT.get(outcome.kind, outcome.kind)}: "
+                                                        f"{outcome.title}\n\n{outcome.message}\n\nThe POS button is not "
+                                                        "pressed automatically after a re-check; finish the sale on "
+                                                        "the POS.")
+            else:
+                QMessageBox.information(self, APP_NAME, f"Still no clear answer from JCC.\n\n{outcome.message}")
+
+        self._run_in_background(lambda: JccClient(config).wait(reference, system_id, limit=8), done)
 
     def _build_home_page(self) -> QWidget:
         page, layout = self._page("Home")
@@ -678,7 +929,8 @@ class MainWindow(QMainWindow):
         return page
 
     def _build_service_page(self) -> QWidget:
-        page, layout = self._page("Service", "How other programs call the app.")
+        page, layout = self._page("Service", "How other programs call the app, administrator, password and clean-up.")
+        self.service_page = page
         box = QGroupBox("Background service")
         form = QFormLayout(box)
         self.service_label = QLabel()
@@ -718,9 +970,10 @@ class MainWindow(QMainWindow):
 
         lock_box = QGroupBox("Settings password")
         lock_form = QFormLayout(lock_box)
-        lock_form.addRow("", _hint(f"Everything except the Home page, selecting the area, picking the POS button and "
-                                   f"Quit\nneed this password. It stays unlocked for {UNLOCK_MINUTES} minutes of use, or "
-                                   "until the window is closed."))
+        lock_form.addRow("", _hint("Only the Home and Transactions pages are open to everyone. The other pages, selecting "
+                                   "the area,\npicking the POS button, Quit, Restart as administrator, updates and "
+                                   f"clean-up need this password.\nIt stays unlocked for {UNLOCK_MINUTES} minutes of "
+                                   "use, until Lock now, or until the window is closed."))
         self.lock_button = QPushButton("Lock now")
         self.lock_button.clicked.connect(self.lock_settings)
         self.lock_button.setEnabled(False)
@@ -730,8 +983,145 @@ class MainWindow(QMainWindow):
         reset.clicked.connect(self.reset_password)
         lock_form.addRow("", _row(self.lock_button, change, reset))
         layout.addWidget(lock_box)
+        layout.addWidget(self._build_cleanup_box())
         layout.addStretch(1)
         return page
+
+    def _build_cleanup_box(self) -> QGroupBox:
+        box = QGroupBox("History and clean-up")
+        form = QFormLayout(box)
+        self.storage_label = QLabel()
+        self.storage_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self.refresh_storage)
+        form.addRow("Disk use:", _row(self.storage_label, refresh))
+        self.images_only_check = QCheckBox("Only delete screenshots, keep the transaction records")
+        self.images_only_check.toggled.connect(self._schedule_save)
+        form.addRow("", self.images_only_check)
+
+        self.cleanup_days = QSpinBox()
+        self.cleanup_days.setRange(1, 3650)
+        self.cleanup_days.setValue(30)
+        self.cleanup_days.setSuffix(" days")
+        delete_old = QPushButton("Delete history")
+        delete_old.clicked.connect(lambda: self.delete_history(self.cleanup_days.value()))
+        form.addRow("Older than:", _row(self.cleanup_days, delete_old))
+        delete_all = QPushButton("Delete all history...")
+        delete_all.clicked.connect(lambda: self.delete_history(None))
+        form.addRow("", _row(delete_all))
+
+        self.log_days = QSpinBox()
+        self.log_days.setRange(1, 3650)
+        self.log_days.setValue(30)
+        self.log_days.setSuffix(" days")
+        delete_logs = QPushButton("Delete old logs")
+        delete_logs.clicked.connect(lambda: self.delete_logs(self.log_days.value()))
+        form.addRow("Logs older than:", _row(self.log_days, delete_logs))
+
+        self.auto_cleanup_check = QCheckBox("Every day, automatically delete history and logs older than")
+        self.auto_cleanup_check.toggled.connect(self._schedule_save)
+        self.auto_cleanup_spin = QSpinBox()
+        self.auto_cleanup_spin.setRange(1, 3650)
+        self.auto_cleanup_spin.setSuffix(" days")
+        self.auto_cleanup_spin.valueChanged.connect(self._schedule_save)
+        form.addRow("", _row(self.auto_cleanup_check, self.auto_cleanup_spin))
+        form.addRow("", _hint("History = screenshots and their transaction records (.json). Only files this app made "
+                              "are deleted,\nnever other files in the same folder. The current log file is always "
+                              "kept; old logs are\nalso removed by themselves after 90 days."))
+        self._cleanup_timer = QTimer(self, interval=24 * 3600 * 1000)
+        self._cleanup_timer.timeout.connect(self.auto_cleanup)
+        self._cleanup_timer.start()
+        QTimer.singleShot(60 * 1000, self.auto_cleanup)
+        return box
+
+    def _log_dir(self) -> Path:
+        return self.log_file.parent if self.log_file else default_logs_dir()
+
+    def refresh_storage(self) -> None:
+        settings, logs = self.settings, self._log_dir()
+
+        def done(result) -> None:
+            if isinstance(result, Exception):
+                self.storage_label.setText(f"Could not read the folders: {result}")
+                return
+            self.storage_label.setText(
+                "\n".join(f"{name}: {u.files} file(s), {format_size(u.size)}" for name, u in (
+                    ("Screenshots", result["screenshots"]), ("Transaction records", result["records"]),
+                    ("Logs", result["logs"]))))
+
+        self.storage_label.setText("Counting...")
+        self._run_in_background(lambda: usage(settings.screenshots_dir(), logs, settings.file_name), done)
+
+    def delete_history(self, older_than_days: int | None) -> None:
+        if not self.unlock("delete history"):
+            return
+        if self.service.busy:
+            QMessageBox.information(self, APP_NAME, "Finish the current transaction first.")
+            return
+        images_only = self.images_only_check.isChecked()
+        what = "screenshots" if images_only else "screenshots and transaction records"
+        when = f"older than {older_than_days} days" if older_than_days else "ALL"
+        if QMessageBox.question(self, APP_NAME, f"Delete {when} {what}?\n\nThis cannot be undone.") \
+                != QMessageBox.StandardButton.Yes:
+            return
+        folder, file_name = self.settings.screenshots_dir(), self.settings.file_name
+
+        def done(result) -> None:
+            if isinstance(result, Exception):
+                logging.error("Deleting history failed: %s", result)
+                QMessageBox.warning(self, APP_NAME, f"Deleting failed.\n\n{result}")
+                return
+            count, size = result
+            logging.info("History deleted (%s %s): %d file(s), %s freed", when.lower(), what, count, format_size(size))
+            QMessageBox.information(self, APP_NAME, f"Deleted {count} file(s), {format_size(size)} freed.")
+            self.refresh_storage()
+            self.refresh_history()
+            if older_than_days is None and not images_only:
+                self.last_tx = None
+
+        self._run_in_background(lambda: clean_history(folder, file_name, older_than_days, images_only), done)
+
+    def delete_logs(self, older_than_days: int) -> None:
+        if not self.unlock("delete old logs"):
+            return
+        if QMessageBox.question(self, APP_NAME, f"Delete log files older than {older_than_days} days?\n\n"
+                                "The current log file is kept.") != QMessageBox.StandardButton.Yes:
+            return
+        logs = self._log_dir()
+
+        def done(result) -> None:
+            if isinstance(result, Exception):
+                QMessageBox.warning(self, APP_NAME, f"Deleting failed.\n\n{result}")
+                return
+            count, size = result
+            logging.info("Old logs deleted (older than %d days): %d file(s), %s freed", older_than_days, count,
+                         format_size(size))
+            QMessageBox.information(self, APP_NAME, f"Deleted {count} log file(s), {format_size(size)} freed.")
+            self.refresh_storage()
+
+        self._run_in_background(lambda: clean_logs(logs, older_than_days), done)
+
+    def auto_cleanup(self) -> None:
+        s = self.settings
+        if not s.auto_cleanup or self.service.busy:
+            return
+        days, images_only = s.auto_cleanup_days, s.auto_cleanup_images_only
+        folder, file_name, logs = s.screenshots_dir(), s.file_name, self._log_dir()
+
+        def work() -> tuple[tuple[int, int], tuple[int, int]]:
+            return clean_history(folder, file_name, days, images_only), clean_logs(logs, days)
+
+        def done(result) -> None:
+            if isinstance(result, Exception):
+                logging.error("Automatic clean-up failed: %s", result)
+                return
+            (files, size), (log_files, log_size) = result
+            if files or log_files:
+                logging.info("Automatic clean-up (older than %d days%s): %d history file(s) and %d log file(s), "
+                             "%s freed", days, ", screenshots only" if images_only else "", files, log_files,
+                             format_size(size + log_size))
+
+        self._run_in_background(work, done)
 
     def _build_log_page(self) -> QWidget:
         page, layout = self._page("Activity log", "Every capture, amount read, payment step and setting change.")
@@ -810,6 +1200,9 @@ class MainWindow(QMainWindow):
         self.jcc_language_combo.setCurrentIndex(max(0, self.jcc_language_combo.findData(s.jcc_language)))
         self.jcc_receipt_check.setChecked(s.jcc_print_receipt)
         self.jcc_sim_combo.setCurrentIndex(max(0, self.jcc_sim_combo.findData(s.jcc_simulate)))
+        self.auto_cleanup_check.setChecked(s.auto_cleanup)
+        self.auto_cleanup_spin.setValue(s.auto_cleanup_days)
+        self.images_only_check.setChecked(s.auto_cleanup_images_only)
         self._loading = False
         self._apply_payment_state()
         self._update_area_label()
@@ -845,6 +1238,9 @@ class MainWindow(QMainWindow):
         s.jcc_language = self.jcc_language_combo.currentData() or "en"
         s.jcc_print_receipt = self.jcc_receipt_check.isChecked()
         s.jcc_simulate = self.jcc_sim_combo.currentData() or ""
+        s.auto_cleanup = self.auto_cleanup_check.isChecked()
+        s.auto_cleanup_days = self.auto_cleanup_spin.value()
+        s.auto_cleanup_images_only = self.images_only_check.isChecked()
         self._apply_payment_state()
         self._save_timer.start()
 
@@ -1194,6 +1590,8 @@ class MainWindow(QMainWindow):
     def _on_tx_rechecked(self, tx: Transaction) -> None:
         self.recheck_button.setText("Check payment again")
         self._show_tx(tx)
+        if self.pages.currentIndex() == 1:
+            self.refresh_history()
         if tx.status != UNKNOWN:
             QMessageBox.information(self, APP_NAME, f"{STATUS_TEXT.get(tx.status, tx.status)}: {tx.amount_display}\n\n"
                                                     f"{tx.message}\n\nThe POS button is not pressed automatically "
@@ -1231,6 +1629,8 @@ class MainWindow(QMainWindow):
             self.current_tx = None
         self.service.release()
         self._update_home()
+        if self.pages.currentIndex() == 1:
+            self.refresh_history()
         if self.settings.notify and tx.status in STATUS_TEXT:
             self.tray.showMessage(APP_NAME, f"{STATUS_TEXT[tx.status]}: {tx.amount_display}",
                                   QSystemTrayIcon.MessageIcon.Information, 3000)
@@ -1542,12 +1942,16 @@ class MainWindow(QMainWindow):
     # -- settings password ----------------------------------------------------
 
     def _on_nav(self, row: int) -> None:
-        if row != 0 and not self.unlock(f"open {self.nav.item(row).text()}"):
+        if row not in OPEN_PAGES and not self.unlock(f"open {self.nav.item(row).text()}"):
             self.nav.blockSignals(True)
             self.nav.setCurrentRow(self.pages.currentIndex())
             self.nav.blockSignals(False)
             return
         self.pages.setCurrentIndex(row)
+        if row == 1:
+            self.refresh_history()
+        elif self.pages.widget(row) is self.service_page:
+            self.refresh_storage()
 
     def unlock(self, purpose: str) -> bool:
         """Ask for the settings password unless already unlocked; True when allowed."""
@@ -1585,7 +1989,7 @@ class MainWindow(QMainWindow):
             return
         self._unlocked = False
         self.lock_button.setEnabled(False)
-        if self.pages.currentIndex() != 0:
+        if self.pages.currentIndex() not in OPEN_PAGES:
             self.nav.blockSignals(True)
             self.nav.setCurrentRow(0)
             self.nav.blockSignals(False)

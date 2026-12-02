@@ -51,7 +51,7 @@ uv run screen-reader-gui --select     # start by selecting the capture area
 ```
 
 - **First run:** on the **Home** page click **Select area...**, drag over the amount on the POS screen (include the `Subtotal` label), release. Esc or right-click cancels. The dashed outline shows the previous area. Then use **Payment → Test: read the amount now** to check that the amount is read correctly.
-- **Window:** a sidebar with **Home** (status, Capture now, last transaction), **Capture** (area and screenshot folder), **Payment** (OCR and card terminal), **Shortcuts**, **Service** (HTTP endpoint, updates) and **Activity log**. Changes are saved immediately.
+- **Window:** a sidebar with **Home** (status, Capture now, last transaction), **Transactions** (history), **Capture** (area and screenshot folder), **Payment** (OCR and card terminal), **Shortcuts**, **Service** (HTTP endpoint, administrator, password, clean-up) and **Activity log**. Changes are saved immediately.
 - **Tray icon:** blue means the service is running. Click it to open the window; right-click for Capture now, Select area..., Show area, Open screenshots folder, About and Quit.
 - Closing the window keeps the service running in the tray. Only one copy runs per user; starting it again just opens the running window.
 - You can also type the area (X, Y, width, height in physical pixels) on the **Capture** page.
@@ -60,7 +60,7 @@ Settings are saved to `%APPDATA%\Swift Screen Reader\settings.json`.
 
 ### Settings password
 
-Staff can use the **Home** page (Capture now, Show area, last transaction) freely. Everything that changes the setup asks for the **settings password** first: the Capture, Payment, Shortcuts, Service and Activity log pages, selecting the capture area and picking the POS button (from the window, the tray, the shortcuts or the command line), Quit, Restart as administrator and installing an update. The default password was given by the owner; it is not written anywhere in the app or this repository, only a salted PBKDF2 hash of it.
+Staff can use the **Home** and **Transactions** pages freely. Everything that changes the setup asks for the **settings password** first: the Capture, Payment, Shortcuts, Service and Activity log pages, selecting the capture area and picking the POS button (from the window, the tray, the shortcuts or the command line), Quit, Restart as administrator, installing an update and deleting history. The default password was given by the owner; it is not written anywhere in the app or this repository, only a salted PBKDF2 hash of it.
 
 - Once entered, the settings stay unlocked for 10 minutes of use, until **Service → Lock now**, or until the window is closed.
 - After 5 wrong passwords, no further tries are accepted for 60 seconds.
@@ -138,6 +138,21 @@ Windows does not let a normal program send taps or clicks to a program that runs
 2. Tick **Service → Start with Windows as administrator**. This creates a Task Scheduler task named *Swift Screen Reader* that starts the app as administrator at logon, without a permission prompt, and removes the normal startup entry. Updates restart the app through the same task. Untick it to go back to a normal start.
 
 The POS can keep calling `SwiftScreenReaderCli.exe` as before; the command line also reaches the app when it runs as administrator. Uninstalling removes the task.
+
+### Transactions page
+
+**Transactions** (no password needed) lists every capture with its result, newest first: time, amount, result (coloured), JCC response code, auth code, reference, source and what the operator was shown. **Show** filters by result (approved, declined or failed, partial or unknown, not charged) and the search box finds an amount, code, reference or auth code. The line above the list counts the shown transactions and adds up the approved amounts. Selecting a transaction shows all its details below: the operator message, JCC transaction id, receipt and batch numbers, RRN, card type and last 4 digits, the POS button tap, any re-checks, what the OCR read and the terminal's receipt text. **Open screenshot** (or a double-click) and **Open details (.json)** open the files; for a JCC payment whose status is unknown, **Check payment again** asks JCC and updates the record. The list is read from the `.json` records in the screenshots folder (up to the newest 5,000) and refreshes after each transaction.
+
+### Clean-up
+
+**Service → History and clean-up** (password) shows how much disk space the screenshots, transaction records and logs use, and:
+
+- **Delete history** older than N days (default 30), or **Delete all history...** (asks for confirmation).
+- **Only delete screenshots, keep the transaction records**: frees the space taken by the images while keeping the Transactions list.
+- **Delete old logs** older than N days. The current `activity.log` is always kept; old daily logs are also removed by themselves after 90 days.
+- **Every day, automatically delete history and logs older than** N days (default 90; off by default). It runs a minute after the app starts and then every 24 hours, never during a transaction.
+
+Only files this app made are deleted: transaction records (`.json` files with the app's fields), the screenshots that belong to them or match the file name pattern, and left-over temporary files. Other files in the same folder are never touched. Every clean-up is logged with the number of files and the space freed.
 
 ### Transaction records
 
@@ -311,6 +326,7 @@ src/swift_screen_reader/
   tap.py       simulated touch / mouse click on the POS button
   elevation.py administrator detection, restart as administrator, start-at-logon task
   admin.py     settings password (PBKDF2 hash, wrong-password lockout)
+  history.py   transaction history (the .json records) and clean-up of old files
   transaction.py  capture -> OCR -> payment run, logging and .json records
   selector.py  area selection overlay and area highlight
   gui.py       tray app and window

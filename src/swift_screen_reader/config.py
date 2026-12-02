@@ -74,6 +74,9 @@ class Settings:
     jcc_print_receipt: bool = True
     jcc_simulate: str = ""  # "", "A" (always approve), "D" (always decline) or "R" (random); JCC test environment only
     settings_password_hash: str = ""  # PBKDF2 hash; empty = the default password (see admin.py)
+    auto_cleanup: bool = False
+    auto_cleanup_days: int = 90
+    auto_cleanup_images_only: bool = False
     success_auto_close: bool = True
     success_seconds: int = 2
     tap_enabled: bool = True
