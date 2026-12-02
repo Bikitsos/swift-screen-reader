@@ -136,6 +136,8 @@ LOGIN_REFUSED = ("Card payments not set up", "JCC refused the login. Nothing was
                  "the App Id and App secret on the Payment page.")
 REQUEST_REJECTED = ("Payment request rejected", "JCC rejected the request. Nothing was charged. A manager should check "
                     "the JCC settings (Terminal Id) on the Payment page.")
+TERMINAL_OFFLINE = ("Card terminal offline", "Nothing was charged. Turn the card terminal on and check that it is "
+                    "connected to the network and in Cloud ECR mode, then try again.")
 SERVICE_PROBLEM = ("JCC service problem", "Nothing was charged. Try again; if it keeps happening, use another way to pay.")
 NO_CONNECTION = ("No connection to JCC", "Nothing was charged. Check this PC's internet connection and try again.")
 NO_ANSWER = ("Payment status unknown", _CHECK)
@@ -311,6 +313,9 @@ class JccClient:
 
     def active_terminals(self) -> list[str]:
         status, data = self.request("GET", "/Merchant/GetActiveTerminals")
+        if status == 404 and isinstance(data, dict) and "ActiveTerminals" in data:
+            # The login worked; JCC just has no terminal of this App Id online right now.
+            return []
         if status != 200:
             raise JccError(_http_message(status, data), status=status)
         return [t.get("terminalId", "") for t in data or [] if t.get("terminalId")]
@@ -359,7 +364,9 @@ class JccClient:
         if status in (401, 403):
             return _outcome(ERROR, _http_message(status, data), LOGIN_REFUSED, system_id)
         if status in (400, 404):
-            return _outcome(ERROR, _http_message(status, data), REQUEST_REJECTED, system_id)
+            message = _http_message(status, data)
+            screen = TERMINAL_OFFLINE if "offline" in message.lower() else REQUEST_REJECTED
+            return _outcome(ERROR, message, screen, system_id)
         if status != 202:
             # A server error can happen after the payment was passed to the terminal.
             return _outcome(UNKNOWN, _http_message(status, data), NO_ANSWER, system_id)

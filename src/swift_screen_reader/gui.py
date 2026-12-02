@@ -102,6 +102,9 @@ JCC_SIMULATE = {"": "Off: use the real terminal", "A": "Always approve (no termi
 
 # Pages anyone can open; the others need the settings password.
 OPEN_PAGES = {0, 1}
+NO_ACTIVE_TERMINALS = ("Login OK, but JCC has no active terminal for this App Id right now. Turn the terminal on, "
+                       "make sure it is connected (network) and in Cloud ECR mode, then try again; or ask JCC to "
+                       "activate the terminal for this App Id. You can also type the Terminal Id by hand.")
 HISTORY_COLUMNS = ["Time", "Amount", "Result", "Code", "Auth code", "Reference", "Source", "Details"]
 HISTORY_FILTERS = {"all": "All", "approved": "Approved", "failed": "Declined or failed",
                    "attention": "Partial or unknown", "other": "Not charged (no amount, 0.00, payment off)"}
@@ -776,7 +779,9 @@ class MainWindow(QMainWindow):
                 return steps + [(False, "Not set up: " + "; ".join(problems))]
             terminals = client.active_terminals()
             steps.append((True, f"Login OK (App Id {config.app_id}); terminals: {', '.join(terminals) or 'none'}"))
-            if config.terminal_id not in terminals:
+            if not terminals:
+                steps.append((False, NO_ACTIVE_TERMINALS))
+            elif config.terminal_id not in terminals:
                 steps.append((False, f"Terminal {config.terminal_id} is not one of this App Id's active terminals"))
             return steps
 
@@ -805,14 +810,17 @@ class MainWindow(QMainWindow):
                 return
             current = self.jcc_terminal_combo.currentText()
             self.jcc_terminal_combo.blockSignals(True)
-            self.jcc_terminal_combo.clear()
-            self.jcc_terminal_combo.addItems(result)
-            self.jcc_terminal_combo.setCurrentText(current if current in result or not result else result[0])
+            if result:
+                self.jcc_terminal_combo.clear()
+                self.jcc_terminal_combo.addItems(result)
+                self.jcc_terminal_combo.setCurrentText(current if current in result else result[0])
             self.jcc_terminal_combo.blockSignals(False)
             self._schedule_save()
             logging.info("JCC: active terminals: %s", ", ".join(result) or "none")
-            self._set_jcc_status(f"{len(result)} active terminal(s) found." if result else "No active terminals.",
-                                 bool(result))
+            if result:
+                self._set_jcc_status(f"{len(result)} active terminal(s) found.", True)
+            else:
+                self._set_jcc_status(NO_ACTIVE_TERMINALS, False)
 
         self._run_in_background(lambda: JccClient(config).active_terminals(), done)
 
