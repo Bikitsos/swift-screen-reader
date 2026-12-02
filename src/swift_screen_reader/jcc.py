@@ -13,6 +13,7 @@ import hmac
 import json
 import logging
 import socket
+import ssl
 import threading
 import time
 import urllib.error
@@ -210,6 +211,40 @@ def sign(app_id: str, app_secret: str, method: str, url: str, body: bytes, times
 # -- client -------------------------------------------------------------------------
 
 
+def _ssl_contexts() -> list[tuple[str, ssl.SSLContext]]:
+    """Certificate checks to try, in order. Verification is never turned off.
+
+    1. Windows' own certificate verification (truststore): like a browser, it downloads missing root
+       certificates on demand and trusts company/antivirus roots installed on the PC. Python's default
+       context only reads roots already in the store, which a fresh POS often lacks (JCC's chain ends at
+       DigiCert Global Root CA).
+    2. Mozilla's root list (certifi), for PCs where Windows can't fetch roots (automatic updates off).
+    """
+    contexts = []
+    try:
+        import truststore
+
+        contexts.append(("Windows", truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)))
+    except Exception as exc:  # noqa: BLE001
+        logging.debug("truststore unavailable: %s", exc)
+    try:
+        import certifi
+
+        contexts.append(("certifi", ssl.create_default_context(cafile=certifi.where())))
+    except Exception as exc:  # noqa: BLE001
+        logging.debug("certifi unavailable: %s", exc)
+    contexts.append(("Python", ssl.create_default_context()))
+    return contexts
+
+
+_good_context: tuple[str, ssl.SSLContext] | None = None
+
+
+def _is_certificate_error(exc: BaseException) -> bool:
+    reason = getattr(exc, "reason", exc)
+    return isinstance(reason, ssl.SSLCertVerificationError) or "CERTIFICATE_VERIFY_FAILED" in str(reason)
+
+
 class JccClient:
     def __init__(self, config: JccConfig) -> None:
         self.config = config
@@ -229,20 +264,37 @@ class JccClient:
             headers["Authorization"] = sign(self.config.app_id, self.config.app_secret, method, url, data,
                                             int(time.time() * 1000), str(uuid.uuid4()))
         req = urllib.request.Request(url, data=data or None, method=method, headers=headers)
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as response:
-                return response.status, _json(response.read())
-        except urllib.error.HTTPError as exc:
-            return exc.code, _json(exc.read())
-        except urllib.error.URLError as exc:
-            reason = exc.reason
-            # Name lookup or connection refused: the request never left this PC.
-            refused = isinstance(reason, (socket.gaierror, ConnectionRefusedError))
-            raise JccError(f"Could not reach JCC ({reason})", sent=not refused) from exc
-        except (TimeoutError, socket.timeout) as exc:
-            raise JccError("JCC did not answer in time", sent=True) from exc
-        except OSError as exc:
-            raise JccError(f"Connection to JCC failed ({exc})", sent=True) from exc
+        global _good_context
+        candidates = [_good_context] if _good_context else _ssl_contexts()
+        for index, (name, context) in enumerate(candidates):
+            try:
+                with urllib.request.urlopen(req, timeout=timeout, context=context) as response:
+                    if _good_context is None:
+                        _good_context = (name, context)
+                        logging.info("JCC: HTTPS certificate verified (%s certificate store)", name)
+                    return response.status, _json(response.read())
+            except urllib.error.HTTPError as exc:
+                _good_context = _good_context or (name, context)
+                return exc.code, _json(exc.read())
+            except urllib.error.URLError as exc:
+                if _is_certificate_error(exc):
+                    # The handshake failed, so nothing was sent: safe to try the next certificate store.
+                    logging.warning("JCC: certificate check failed with the %s certificate store: %s", name, exc.reason)
+                    if index + 1 < len(candidates):
+                        continue
+                    _good_context = None
+                    raise JccError("Could not verify JCC's HTTPS certificate. Check the PC's date and time, and "
+                                   "that Windows can update its root certificates (or a proxy/antivirus is not "
+                                   f"replacing it): {exc.reason}", sent=False) from exc
+                reason = exc.reason
+                # Name lookup or connection refused: the request never left this PC.
+                refused = isinstance(reason, (socket.gaierror, ConnectionRefusedError))
+                raise JccError(f"Could not reach JCC ({reason})", sent=not refused) from exc
+            except (TimeoutError, socket.timeout) as exc:
+                raise JccError("JCC did not answer in time", sent=True) from exc
+            except OSError as exc:
+                raise JccError(f"Connection to JCC failed ({exc})", sent=True) from exc
+        raise JccError("No way to verify JCC's HTTPS certificate", sent=False)
 
     # -- calls ----------------------------------------------------------------------
 

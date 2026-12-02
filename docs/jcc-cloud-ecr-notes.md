@@ -238,6 +238,12 @@ for slow answers, no answer, partial approval, HTTP 400/401, connection refused 
 Learned while testing against the real test API:
 - JCC's API is behind **Cloudflare, which rejects Python's default `Python-urllib` User-Agent** (HTTP 403, even
   for `Health/Get`). We send `SwiftScreenReader/<version> (Windows)`.
+- **HTTPS certificate on a fresh POS:** JCC's certificate (`*.test-jcc.com.cy`, Thawte G5 TLS RSA4096 SHA384 2022 CA1)
+  chains to DigiCert TLS RSA4096 Root G5 / **DigiCert Global Root CA**. Windows downloads root certificates only
+  when its own APIs first need them, and Python only reads roots already in the store, so a POS that never
+  needed that root failed with `CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate`. The app now
+  verifies through Windows itself (`truststore`, like a browser: fetches missing roots, trusts company or
+  antivirus roots), falling back to Mozilla's root list (`certifi`). Verification is never disabled.
 - The HMAC recipe from the Postman collection is correct: GET (terminal list) and POST (payments) are accepted.
 - **`finalAmount` is in cents**: a payment of 7.00 comes back as `"700"`, 14.00 as `"1400"` (question 3 answered).
 - Test-mode answers fill `responseTextMessage` with the placeholder text "Response Text Message"; it is ignored.

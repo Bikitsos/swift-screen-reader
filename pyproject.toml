@@ -4,7 +4,9 @@ dynamic = ["version"]
 description = "Windows tray service that saves a screenshot of a preselected screen area whenever it is called"
 requires-python = ">=3.10"
 dependencies = [
+    "certifi>=2024.2.2",
     "PySide6-Essentials>=6.6",
+    "truststore>=0.10",
     "winrt-windows-foundation>=3",
     "winrt-windows-globalization>=3",
     "winrt-windows-graphics-imaging>=3",
