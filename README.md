@@ -58,6 +58,16 @@ uv run screen-reader-gui --select     # start by selecting the capture area
 
 Settings are saved to `%APPDATA%\Swift Screen Reader\settings.json`.
 
+### Settings password
+
+Staff can use the **Home** page (Capture now, Show area, last transaction) freely. Everything that changes the setup asks for the **settings password** first: the Capture, Payment, Shortcuts, Service and Activity log pages, selecting the capture area and picking the POS button (from the window, the tray, the shortcuts or the command line), Quit, Restart as administrator and installing an update. The default password was given by the owner; it is not written anywhere in the app or this repository, only a salted PBKDF2 hash of it.
+
+- Once entered, the settings stay unlocked for 10 minutes of use, until **Service → Lock now**, or until the window is closed.
+- After 5 wrong passwords, no further tries are accepted for 60 seconds.
+- **Service → Change password...** sets a new one (stored as a hash in the settings file); **Use default password** goes back to the default.
+- Unlocks, wrong passwords and password changes are logged; the password itself never is.
+- `SwiftScreenReaderCli.exe quit` (and the installer) can still close the app without the password, so scripts and updates keep working.
+
 ### Keyboard shortcuts
 
 | Shortcut (default) | Action |
@@ -101,7 +111,7 @@ Payments go to a JCC card terminal through JCC's cloud: the app sends the amount
 | Terminal Id | The terminal's 12-digit id. **Load terminals** lists the active terminals of this App Id |
 | Terminal language | English or Greek on the terminal |
 | The card terminal prints its receipt | Otherwise the receipt text is only returned and saved in the `.json` |
-| Test mode | Test environment only: JCC answers **always approve** or **always decline** by itself without using the terminal, to try the screens |
+| Test mode | Test environment only: JCC answers **always approve**, **always decline**, or **random** (80% approved, 20% declined, chosen per payment; the log shows which) by itself without using the terminal, to try the screens |
 
 **Test connection** checks JCC's service, the login (App Id and secret) and that the Terminal Id is one of the account's active terminals.
 
@@ -300,6 +310,7 @@ src/swift_screen_reader/
   secrets_store.py  DPAPI encryption of the JCC App secret
   tap.py       simulated touch / mouse click on the POS button
   elevation.py administrator detection, restart as administrator, start-at-logon task
+  admin.py     settings password (PBKDF2 hash, wrong-password lockout)
   transaction.py  capture -> OCR -> payment run, logging and .json records
   selector.py  area selection overlay and area highlight
   gui.py       tray app and window

@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import logging
+import random
 import socket
 import ssl
 import threading
@@ -33,7 +34,10 @@ API = "/api/v1"
 REQUEST_TIMEOUT = 40  # NewTransaction itself waits up to 30 s for the terminal
 POLL_INTERVAL = 1.5
 POLL_LIMIT = 190  # JCC keeps a terminal busy for up to 180 s
-SIM_OFF, SIM_APPROVE, SIM_DECLINE = "", "A", "D"
+SIM_OFF, SIM_APPROVE, SIM_DECLINE, SIM_RANDOM = "", "A", "D", "R"
+RANDOM_APPROVE_SHARE = 0.8  # test mode "random": 80 % approved, 20 % declined
+SIM_LABELS = {SIM_APPROVE: "always approve", SIM_DECLINE: "always decline",
+              SIM_RANDOM: f"random, {RANDOM_APPROVE_SHARE:.0%} approve"}
 
 ISO_CURRENCY = {"EUR": "978", "USD": "840", "GBP": "826"}
 SENSITIVE = {"track2Data", "pinValue", "panEncrypted", "expiryDate", "cardholderName", "cvmResults", "tokenNo"}
@@ -333,6 +337,8 @@ class JccClient:
         body = {"systemId": system_id, "terminalId": c.terminal_id, "transactionType": kind, "runAsync": False,
                 "payload": payload}
         sim = c.simulate if simulate is None else simulate
+        if sim == SIM_RANDOM:
+            sim = SIM_APPROVE if random.random() < RANDOM_APPROVE_SHARE else SIM_DECLINE
         if sim:
             body["posSimRespType"] = sim
         return body

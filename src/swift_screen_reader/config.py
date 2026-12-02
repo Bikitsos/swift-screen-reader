@@ -19,7 +19,7 @@ DEFAULT_HOTKEY_SELECT = "Ctrl+Shift+F10"
 DEFAULT_HOTKEY_TAP = "Ctrl+Shift+F11"
 DEFAULT_AMOUNT_LABEL = "Subtotal"
 DEFAULT_JCC_URL = "https://devapihub.test-jcc.com.cy/ecrMS"
-SECRET_FIELDS = {"jcc_app_secret"}
+SECRET_FIELDS = {"jcc_app_secret", "settings_password_hash"}
 
 
 @dataclass(frozen=True)
@@ -72,7 +72,8 @@ class Settings:
     jcc_terminal_id: str = ""
     jcc_language: str = "en"
     jcc_print_receipt: bool = True
-    jcc_simulate: str = ""  # "", "A" (always approve) or "D" (always decline); JCC test environment only
+    jcc_simulate: str = ""  # "", "A" (always approve), "D" (always decline) or "R" (random); JCC test environment only
+    settings_password_hash: str = ""  # PBKDF2 hash; empty = the default password (see admin.py)
     success_auto_close: bool = True
     success_seconds: int = 2
     tap_enabled: bool = True

@@ -18,6 +18,7 @@ from PySide6.QtGui import QImage
 from . import ocr
 from .config import Settings
 from .payment import APPROVED, DECLINED, ERROR, JCC, PARTIAL, TERMINALS, UNKNOWN, PaymentResult, create_terminal
+from .jcc import SIM_LABELS
 
 READING = "reading"
 PAYING = "paying"
@@ -245,7 +246,7 @@ class TransactionRunner(QObject):
         tx.terminal = TERMINALS.get(settings.terminal, terminal.name)
         if settings.terminal == JCC:
             config = settings.jcc_config()
-            tx.terminal += f" {config.terminal_id}" + (f" [test: always {'approve' if config.simulate == 'A' else 'decline'}]"
+            tx.terminal += f" {config.terminal_id}" + (f" [test: {SIM_LABELS.get(config.simulate, config.simulate)}]"
                                                          if config.simulate else "")
         tx.status = PAYING
         _log(tx, "payment request %s sent to %s", tx.amount_display, tx.terminal)

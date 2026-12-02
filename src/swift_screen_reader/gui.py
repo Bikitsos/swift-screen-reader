@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
+    QInputDialog,
     QKeySequenceEdit,
     QLabel,
     QLineEdit,
@@ -57,6 +58,7 @@ from .config import (
     Area,
 )
 from .jcc import JccClient
+from .admin import PasswordGate, hash_password
 from .secrets_store import protect
 from .hotkeys import HotkeyManager, display
 from .ocr import OcrError, recognize
@@ -74,6 +76,7 @@ COORD_LIMIT = 100_000
 CAPTURE, SELECT, PICK = "Capture now", "Select area", "Pick POS button"
 # Wait after the payment screen closes before tapping, so the tap reaches the POS and not the closing cover.
 TAP_DELAY_MS = 200
+UNLOCK_MINUTES = 10
 PORTABLE = QKeySequence.SequenceFormat.PortableText
 LOG_NAME = "activity.log"
 
@@ -87,7 +90,8 @@ STATUS_TEXT = {
     UNKNOWN: "Payment status unknown",
 }
 JCC_LANGUAGES = {"en": "English", "el": "Ελληνικά (Greek)"}
-JCC_SIMULATE = {"": "Off: use the real terminal", "A": "Always approve (no terminal)", "D": "Always decline (no terminal)"}
+JCC_SIMULATE = {"": "Off: use the real terminal", "A": "Always approve (no terminal)", "D": "Always decline (no terminal)",
+                "R": "Random: 80% approve, 20% decline (no terminal)"}
 
 STYLE = """
 #nav { border: none; background: palette(alternate-base); font-size: 11pt; padding: 6px; outline: 0; }
@@ -189,6 +193,10 @@ class MainWindow(QMainWindow):
         self.screen_cover.dismissed.connect(self._on_result_dismissed)
         self.current_tx: Transaction | None = None
         self._tap_problem = ""
+        self.gate = PasswordGate()
+        self._unlocked = False
+        self._lock_timer = QTimer(self, singleShot=True, interval=UNLOCK_MINUTES * 60 * 1000)
+        self._lock_timer.timeout.connect(self.lock_settings)
         self.last_tx: Transaction | None = None
         self.last_path: str | None = None
         self._selector: AreaSelector | None = None
@@ -230,7 +238,7 @@ class MainWindow(QMainWindow):
         file_menu.addAction("Open screenshots folder", self.open_folder)
         file_menu.addAction("Open activity log", self.open_log)
         file_menu.addSeparator()
-        file_menu.addAction("Quit", self.quit)
+        file_menu.addAction("Quit", self.request_quit)
         help_menu = self.menuBar().addMenu("&Help")
         help_menu.addAction("Check for updates...", lambda: self.check_for_updates(silent=False))
         help_menu.addAction("About", self.show_about)
@@ -249,7 +257,7 @@ class MainWindow(QMainWindow):
         ):
             self.nav.addItem(name)
             self.pages.addWidget(page)
-        self.nav.currentRowChanged.connect(self.pages.setCurrentIndex)
+        self.nav.currentRowChanged.connect(self._on_nav)
         self.nav.setCurrentRow(0)
 
         central = QWidget()
@@ -707,6 +715,21 @@ class MainWindow(QMainWindow):
                                     "box above\nso it always starts that way (a Task Scheduler task replaces the "
                                     "normal startup entry)."))
         layout.addWidget(admin_box)
+
+        lock_box = QGroupBox("Settings password")
+        lock_form = QFormLayout(lock_box)
+        lock_form.addRow("", _hint(f"Everything except the Home page, selecting the area, picking the POS button and "
+                                   f"Quit\nneed this password. It stays unlocked for {UNLOCK_MINUTES} minutes of use, or "
+                                   "until the window is closed."))
+        self.lock_button = QPushButton("Lock now")
+        self.lock_button.clicked.connect(self.lock_settings)
+        self.lock_button.setEnabled(False)
+        change = QPushButton("Change password...")
+        change.clicked.connect(self.change_password)
+        reset = QPushButton("Use default password")
+        reset.clicked.connect(self.reset_password)
+        lock_form.addRow("", _row(self.lock_button, change, reset))
+        layout.addWidget(lock_box)
         layout.addStretch(1)
         return page
 
@@ -744,7 +767,7 @@ class MainWindow(QMainWindow):
         menu.addSeparator()
         menu.addAction("Show window", self.show_window)
         menu.addAction("About", self.show_about)
-        menu.addAction("Quit", self.quit)
+        menu.addAction("Quit", self.request_quit)
         self.tray.setContextMenu(menu)
         self.tray.activated.connect(self._on_tray_activated)
         self.tray.messageClicked.connect(lambda: self._tray_click())
@@ -955,6 +978,8 @@ class MainWindow(QMainWindow):
     def restart_as_admin(self) -> None:
         if self.service.busy:
             QMessageBox.information(self, APP_NAME, "Finish the current transaction first.")
+            return
+        if not self.unlock("restart as administrator"):
             return
         args = ["--replace", str(os.getpid())] + ([] if self.isVisible() else ["--minimized"])
         error = relaunch_elevated(*args)
@@ -1253,6 +1278,8 @@ class MainWindow(QMainWindow):
     def select_area(self) -> None:
         if self._selector is not None:
             return
+        if not self.unlock("select the capture area"):
+            return
         was_visible = self.isVisible()
         self.hide()
         logging.info("Area selection opened")
@@ -1289,6 +1316,8 @@ class MainWindow(QMainWindow):
 
     def pick_tap_point(self) -> None:
         if self._picker is not None or self._selector is not None or self.screen_cover.visible:
+            return
+        if not self.unlock("pick the POS button"):
             return
         was_visible = self.isVisible()
         self.hide()
@@ -1431,6 +1460,8 @@ class MainWindow(QMainWindow):
         if self.service.busy:
             QMessageBox.information(self, "Update", "Finish the current transaction first.")
             return
+        if not self.unlock("install the update"):
+            return
         dialog = QProgressDialog(f"Downloading {release.asset_name}...", "Cancel", 0, 100, self)
         dialog.setWindowTitle("Updating")
         dialog.setWindowModality(Qt.WindowModality.WindowModal)
@@ -1498,6 +1529,7 @@ class MainWindow(QMainWindow):
             self.show_window()
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        self.lock_settings()
         if QSystemTrayIcon.isSystemTrayAvailable():
             event.ignore()
             self.hide()
@@ -1505,6 +1537,94 @@ class MainWindow(QMainWindow):
                 self._tray_hint_shown = True
                 self.tray.showMessage(APP_NAME, "Still running in the system tray.", QSystemTrayIcon.MessageIcon.Information, 3000)
         else:
+            self.quit()
+
+    # -- settings password ----------------------------------------------------
+
+    def _on_nav(self, row: int) -> None:
+        if row != 0 and not self.unlock(f"open {self.nav.item(row).text()}"):
+            self.nav.blockSignals(True)
+            self.nav.setCurrentRow(self.pages.currentIndex())
+            self.nav.blockSignals(False)
+            return
+        self.pages.setCurrentIndex(row)
+
+    def unlock(self, purpose: str) -> bool:
+        """Ask for the settings password unless already unlocked; True when allowed."""
+        if self._unlocked:
+            self._lock_timer.start()  # keep unlocked while being used
+            return True
+        parent = self if self.isVisible() else None
+        wait = self.gate.seconds_locked()
+        if wait:
+            QMessageBox.warning(parent, APP_NAME, f"Too many wrong passwords. Try again in {wait} seconds.")
+            return False
+        dialog = QInputDialog(parent)
+        dialog.setWindowTitle(f"{APP_NAME}: settings password")
+        dialog.setLabelText(f"Enter the settings password to {purpose}:")
+        dialog.setTextEchoMode(QLineEdit.EchoMode.Password)
+        dialog.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
+        dialog.setWindowIcon(self._icon_on)
+        if not dialog.exec():
+            return False
+        if self.gate.check(dialog.textValue(), self.settings.settings_password_hash):
+            self._unlocked = True
+            self._lock_timer.start()
+            self.lock_button.setEnabled(True)
+            logging.info("Settings unlocked (to %s)", purpose)
+            return True
+        logging.warning("Wrong settings password (trying to %s)", purpose)
+        wait = self.gate.seconds_locked()
+        QMessageBox.warning(parent, APP_NAME, "Wrong password." +
+                            (f"\n\nToo many wrong passwords. Try again in {wait} seconds." if wait else ""))
+        return False
+
+    def lock_settings(self) -> None:
+        self._lock_timer.stop()
+        if not self._unlocked:
+            return
+        self._unlocked = False
+        self.lock_button.setEnabled(False)
+        if self.pages.currentIndex() != 0:
+            self.nav.blockSignals(True)
+            self.nav.setCurrentRow(0)
+            self.nav.blockSignals(False)
+            self.pages.setCurrentIndex(0)
+        logging.info("Settings locked")
+
+    def change_password(self) -> None:
+        if not self.unlock("change the settings password"):
+            return
+        new, ok = QInputDialog.getText(self, APP_NAME, "New settings password (at least 6 characters):",
+                                       QLineEdit.EchoMode.Password)
+        if not ok:
+            return
+        if len(new) < 6:
+            QMessageBox.warning(self, APP_NAME, "The password must have at least 6 characters.")
+            return
+        again, ok = QInputDialog.getText(self, APP_NAME, "Enter the new password again:", QLineEdit.EchoMode.Password)
+        if not ok:
+            return
+        if again != new:
+            QMessageBox.warning(self, APP_NAME, "The passwords are different. The password was not changed.")
+            return
+        self.settings.settings_password_hash = hash_password(new)
+        self._schedule_save()
+        logging.info("Settings password changed")
+        QMessageBox.information(self, APP_NAME, "The settings password was changed.")
+
+    def reset_password(self) -> None:
+        if not self.unlock("reset the settings password"):
+            return
+        if QMessageBox.question(self, APP_NAME, "Go back to the default settings password?") \
+                != QMessageBox.StandardButton.Yes:
+            return
+        self.settings.settings_password_hash = ""
+        self._schedule_save()
+        logging.info("Settings password reset to the default")
+
+    def request_quit(self) -> None:
+        if self.unlock("quit Swift Screen Reader"):
             self.quit()
 
     def quit(self) -> None:
