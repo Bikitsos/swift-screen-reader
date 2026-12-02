@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 # Single source of truth for the version; bump with `python scripts/bump_version.py`.
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 APP_NAME = "Swift Screen Reader"
 EXE_NAME = "SwiftScreenReader"
