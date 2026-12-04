@@ -424,7 +424,8 @@ def interpret(data: object, system_id: str = "") -> JccOutcome:
         "status": result.get("status"),
         "error_code": result.get("errorCode"),
         **{k: response.get(k) for k in ("receiptNo", "batchNo", "rrnFinancialAuthorization", "terminalNo",
-                                        "finalAmount", "netAmount", "currencyCode", "cardProduct", "entryMode",
+                                        "finalAmount", "modifiedAmount", "netAmount", "currencyCode",
+                                        "cardProduct", "entryMode",
                                         "accountNumber", "dateTime", "transactionReceiptTicket", "hostResponse")
            if response.get(k) not in (None, "")},
     }
@@ -442,6 +443,21 @@ def cents_to_amount(value: object) -> Decimal | None:
         return (Decimal(str(value).strip()) / 100).quantize(Decimal("0.01"))
     except (ArithmeticError, ValueError):
         return None
+
+
+def charged_and_tip(kind: str, details: dict, amount: Decimal | None) -> tuple[Decimal | None, Decimal | None]:
+    """What the card was charged and the tip the customer added on the terminal, for an approved payment.
+
+    JCC has no tip field in the answer: when a tip is added, the terminal reports a larger finalAmount or
+    modifiedAmount (in cents) than the amount we sent, so the tip is the difference.
+    """
+    if kind != APPROVED or amount is None or not details:
+        return None, None
+    reported = [a for a in (cents_to_amount(details.get(k)) for k in ("finalAmount", "modifiedAmount")) if a]
+    charged = max(reported, default=None)
+    if charged is None:
+        return None, None
+    return charged, (charged - amount if charged > amount else None)
 
 
 _last_system_id = ""

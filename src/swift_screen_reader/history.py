@@ -12,7 +12,10 @@ import logging
 import re
 import time
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
+
+from .jcc import charged_and_tip
 
 DAY = 86400
 RECORD_KEYS = {"id", "status", "image", "ocr"}
@@ -100,6 +103,13 @@ def update_record_after_recheck(path: Path, outcome) -> None:
         payment.update({"auth_code": outcome.auth_code, "response_code": outcome.response_code or None,
                         "details": outcome.details or payment.get("details"),
                         "operator_message": " ".join(p for p in (outcome.title, outcome.instruction) if p) or None})
+        try:
+            amount = Decimal(record["amount"]) if record.get("amount") else None
+        except ArithmeticError:
+            amount = None
+        charged, tip = charged_and_tip(outcome.kind, payment.get("details") or {}, amount)
+        payment["charged"] = str(charged) if charged is not None else None
+        payment["tip"] = str(tip) if tip is not None else None
     record.pop("_json", None)
     tmp = path.with_name(f".{path.name}.recheck.tmp")
     tmp.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")

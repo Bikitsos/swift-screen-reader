@@ -18,7 +18,7 @@ from PySide6.QtGui import QImage
 from . import ocr
 from .config import Settings
 from .payment import APPROVED, DECLINED, ERROR, JCC, PARTIAL, TERMINALS, UNKNOWN, PaymentResult, create_terminal
-from .jcc import SIM_LABELS
+from .jcc import SIM_LABELS, charged_and_tip
 
 READING = "reading"
 PAYING = "paying"
@@ -63,6 +63,8 @@ class Transaction:
     response_code: str = ""
     system_id: str = ""
     payment_details: dict = field(default_factory=dict)
+    charged: Decimal | None = None  # what the terminal charged, including any tip
+    tip: Decimal | None = None
     screen_title: str = ""
     instruction: str = ""
     rechecks: list = field(default_factory=list)
@@ -82,6 +84,13 @@ class Transaction:
     @property
     def amount_display(self) -> str:
         return format_amount(self.amount, self.currency)
+
+    @property
+    def tip_display(self) -> str:
+        """'+ tip EUR 1.50 = EUR 8.50', or empty when there is no tip."""
+        if not self.tip:
+            return ""
+        return f"+ tip {format_amount(self.tip, self.currency)} = {format_amount(self.charged, self.currency)}"
 
     @property
     def json_path(self) -> Path:
@@ -121,6 +130,8 @@ class Transaction:
                 "terminal_reference": self.terminal_reference,
                 "response_code": self.response_code or None,
                 "system_id": self.system_id or None,
+                "charged": str(self.charged) if self.charged is not None else None,
+                "tip": str(self.tip) if self.tip is not None else None,
                 "operator_message": " ".join(p for p in (self.screen_title, self.instruction) if p) or None,
                 "details": self.payment_details or None,
                 "rechecks": self.rechecks or None,
@@ -258,6 +269,9 @@ class TransactionRunner(QObject):
         _log(tx, "payment %s in %d ms (code %s, auth code %s, reference %s, systemId %s): %s", payment.status.upper(),
              tx.payment_ms, payment.response_code or "-", payment.auth_code or "-",
              payment.terminal_reference or "-", payment.system_id or "-", payment.message)
+        if tx.tip:
+            _log(tx, "customer added a tip of %s on the terminal (charged %s)", format_amount(tx.tip, tx.currency),
+                 format_amount(tx.charged, tx.currency))
         if payment.details.get("amount_mismatch"):
             logging.warning("TX %s: amount mismatch: %s", tx.id, payment.details["amount_mismatch"])
 
@@ -267,6 +281,7 @@ class TransactionRunner(QObject):
         tx.auth_code, tx.terminal_reference = payment.auth_code, payment.terminal_reference
         tx.response_code, tx.system_id = payment.response_code, payment.system_id
         tx.payment_details = payment.details
+        tx.charged, tx.tip = charged_and_tip(payment.status, payment.details, tx.amount)
         tx.screen_title, tx.instruction = payment.title, payment.instruction
 
 

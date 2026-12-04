@@ -81,7 +81,8 @@ class JccTerminal(PaymentTerminal):
         final = jcc.cents_to_amount(outcome.details.get("finalAmount"))
         details = dict(outcome.details)
         instruction = outcome.instruction
-        if outcome.kind == APPROVED and final is not None and final not in (amount, Decimal("0.00")):
+        # A larger amount is a tip added on the terminal, not a mismatch.
+        if outcome.kind == APPROVED and final is not None and Decimal("0.00") < final < amount:
             details["amount_mismatch"] = f"asked {amount}, terminal reports {final}"
         if outcome.kind == PARTIAL:
             if final is not None and Decimal("0") < final < amount:

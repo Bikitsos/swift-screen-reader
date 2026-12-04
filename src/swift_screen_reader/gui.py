@@ -105,20 +105,33 @@ OPEN_PAGES = {0, 1}
 NO_ACTIVE_TERMINALS = ("Login OK, but JCC has no active terminal for this App Id right now. Turn the terminal on, "
                        "make sure it is connected (network) and in Cloud ECR mode, then try again; or ask JCC to "
                        "activate the terminal for this App Id. You can also type the Terminal Id by hand.")
-HISTORY_COLUMNS = ["Time", "Amount", "Result", "Code", "Auth code", "Reference", "Source", "Details"]
+HISTORY_COLUMNS = ["Time", "Amount", "Tip", "Result", "Code", "Auth code", "Reference", "Source", "Details"]
+HISTORY_RESULT_COLUMN = HISTORY_COLUMNS.index("Result")
+HISTORY_MONEY_COLUMNS = {HISTORY_COLUMNS.index("Amount"), HISTORY_COLUMNS.index("Tip")}
 HISTORY_FILTERS = {"all": "All", "approved": "Approved", "failed": "Declined or failed",
                    "attention": "Partial or unknown", "other": "Not charged (no amount, 0.00, payment off)"}
 HISTORY_FILTER_STATUSES = {"all": None, "approved": {APPROVED}, "failed": {DECLINED, ERROR},
                            "attention": {PARTIAL, UNKNOWN}, "other": {NO_AMOUNT, ZERO, READ}}
 
 
+def _record_money(record: dict, key: str) -> Decimal | None:
+    value = record.get(key) if key == "amount" else (record.get("payment") or {}).get(key)
+    try:
+        return Decimal(value) if value else None
+    except ArithmeticError:
+        return None
+
+
 def _history_values(record: dict) -> list[str]:
     payment = record.get("payment") or {}
     started = (record.get("started") or "").replace("T", " ")[:19]
-    amount = format_amount(Decimal(record["amount"]), record.get("currency") or "") if record.get("amount") else "-"
+    currency = record.get("currency") or ""
+    amount = _record_money(record, "amount")
+    tip = _record_money(record, "tip")
     return [
         started,
-        amount,
+        format_amount(amount, currency) if amount is not None else "-",
+        format_amount(tip, currency) if tip else "",
         STATUS_TEXT.get(record.get("status"), record.get("status") or "?"),
         payment.get("response_code") or "",
         payment.get("auth_code") or "",
@@ -132,11 +145,17 @@ def _history_details(record: dict) -> str:
     payment = record.get("payment") or {}
     details = payment.get("details") or {}
     ocr = record.get("ocr") or {}
-    values = _history_values(record)
+    currency = record.get("currency") or ""
+    time_text, amount, tip, result = _history_values(record)[:4]
     lines = [
-        f"{values[2]}   {values[1]}",
-        f"Time:            {values[0]}   (source: {values[6]})",
+        f"{result}   {amount}",
+        f"Time:            {time_text}   (source: {record.get('source') or ''})",
     ]
+    if tip:
+        lines.append(f"Tip:             {tip}   (charged {format_amount(_record_money(record, 'charged'), currency)})")
+    terminal_amounts = [f"{k} {details[k]}" for k in ("finalAmount", "modifiedAmount", "netAmount") if details.get(k)]
+    if terminal_amounts:
+        lines.append(f"Terminal amounts: {', '.join(terminal_amounts)} (cents)")
     if payment.get("operator_message"):
         lines.append(f"Shown to staff:  {payment['operator_message']}")
     if record.get("message"):
@@ -453,27 +472,29 @@ class MainWindow(QMainWindow):
             color = QColor(STATUS_COLORS.get(record.get("status"), "#888"))
             for column, value in enumerate(values):
                 item = QTableWidgetItem(value)
-                if column == 2:
+                if column == HISTORY_RESULT_COLUMN:
                     item.setForeground(color)
                     font = item.font()
                     font.setBold(True)
                     item.setFont(font)
-                if column == 1:
+                if column in HISTORY_MONEY_COLUMNS:
                     item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 table.setItem(row, column, item)
         table.setUpdatesEnabled(True)
 
         approved = [r for r, _ in rows if r.get("status") == APPROVED]
         totals: dict[str, Decimal] = {}
+        tips: dict[str, Decimal] = {}
         for record in approved:
-            try:
-                currency = record.get("currency") or ""
-                totals[currency] = totals.get(currency, Decimal("0")) + Decimal(record.get("amount") or "0")
-            except ArithmeticError:
-                pass
+            currency = record.get("currency") or ""
+            totals[currency] = totals.get(currency, Decimal("0")) + (_record_money(record, "amount") or 0)
+            tip = _record_money(record, "tip")
+            if tip:
+                tips[currency] = tips.get(currency, Decimal("0")) + tip
         total_text = ", ".join(format_amount(v, c) for c, v in totals.items()) or "-"
+        tip_text = (f"   \u00b7   tips {', '.join(format_amount(v, c) for c, v in tips.items())}" if tips else "")
         self.tx_summary.setText(f"{len(rows)} transaction(s) shown   \u00b7   {len(approved)} approved   \u00b7   "
-                                f"approved total {total_text}")
+                                f"approved total {total_text}{tip_text}")
         if selected is not None and selected in self._history_shown:
             table.selectRow(self._history_shown.index(selected))
         else:
@@ -1558,7 +1579,8 @@ class MainWindow(QMainWindow):
             return
         if tx.status == APPROVED:
             auto = self.settings.success_seconds if self.settings.success_auto_close else None
-            self.screen_cover.show_result(SUCCESS, "Transaction successful", tx.amount_display,
+            detail = tx.amount_display + (f"\n{tx.tip_display}" if tx.tip else "")
+            self.screen_cover.show_result(SUCCESS, "Transaction successful", detail,
                                           "Continuing..." if auto else "Tap anywhere to continue", auto_close_seconds=auto)
         elif tx.status in (DECLINED, ERROR, PARTIAL, UNKNOWN):
             defaults = {
@@ -1644,7 +1666,8 @@ class MainWindow(QMainWindow):
                                   QSystemTrayIcon.MessageIcon.Information, 3000)
 
     def _show_tx(self, tx: Transaction) -> None:
-        self.tx_amount.setText(tx.amount_display if tx.amount is not None else "-")
+        self.tx_amount.setText(" ".join(p for p in (tx.amount_display, tx.tip_display) if p)
+                               if tx.amount is not None else "-")
         status = STATUS_TEXT.get(tx.status, "Reading amount..." if not tx.done else tx.status)
         self.tx_status.setText(status)
         self.tx_status.setStyleSheet(f"font-size: 12pt; font-weight: bold; color: {STATUS_COLORS.get(tx.status, '#1565c0')};")
