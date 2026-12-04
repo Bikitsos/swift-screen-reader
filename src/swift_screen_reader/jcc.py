@@ -448,16 +448,24 @@ def cents_to_amount(value: object) -> Decimal | None:
 def charged_and_tip(kind: str, details: dict, amount: Decimal | None) -> tuple[Decimal | None, Decimal | None]:
     """What the card was charged and the tip the customer added on the terminal, for an approved payment.
 
-    JCC has no tip field in the answer: when a tip is added, the terminal reports a larger finalAmount or
-    modifiedAmount (in cents) than the amount we sent, so the tip is the difference.
+    The app never sends a tip; the customer adds it on the terminal and JCC reports the tip itself in
+    modifiedAmount or netAmount (cents). Without a tip those hold 0, the amount sent or finalAmount. As a
+    fallback, a finalAmount above the amount sent is a total that includes a tip.
     """
     if kind != APPROVED or amount is None or not details:
         return None, None
-    reported = [a for a in (cents_to_amount(details.get(k)) for k in ("finalAmount", "modifiedAmount")) if a]
-    charged = max(reported, default=None)
-    if charged is None:
-        return None, None
-    return charged, (charged - amount if charged > amount else None)
+    final = cents_to_amount(details.get("finalAmount"))
+    tip = None
+    for key in ("modifiedAmount", "netAmount"):
+        value = cents_to_amount(details.get(key))
+        if value and value > 0 and value not in (amount, final):
+            tip = value
+            break
+    if tip is None and final is not None and final > amount:
+        tip = final - amount
+    if tip is not None:
+        return amount + tip, tip
+    return (final if final else None), None
 
 
 _last_system_id = ""

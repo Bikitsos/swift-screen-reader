@@ -246,11 +246,13 @@ Learned while testing against the real test API:
   antivirus roots), falling back to Mozilla's root list (`certifi`). Verification is never disabled.
 - The HMAC recipe from the Postman collection is correct: GET (terminal list) and POST (payments) are accepted.
 - **`finalAmount` is in cents**: a payment of 7.00 comes back as `"700"`, 14.00 as `"1400"` (question 3 answered).
-- **Tips**: the answer has no tip field (`tipAmount` exists only in the request). Test-mode answers give
-  `finalAmount` = `modifiedAmount` = the amount sent and `netAmount` = `"0"`, also for declines. When the
-  customer adds a tip on the terminal, the larger of `finalAmount`/`modifiedAmount` is the total charged and the
-  difference from the amount sent is saved as `payment.tip` / `payment.charged` (approved payments only). A
-  smaller amount on an approval is logged as `amount_mismatch`. Still to confirm with JCC on a real tip.
+- **Tips**: the app never sends `tipAmount`; the customer adds a tip on the terminal and JCC returns **the tip
+  itself** in `modifiedAmount` or `netAmount` (cents), depending on the terminal (confirmed by the merchant).
+  Without a tip, test-mode answers give `finalAmount` = `modifiedAmount` = the amount sent and `netAmount` = `"0"`
+  (also for declines). Rule (approved payments only): the first of `modifiedAmount`, `netAmount` that is above 0
+  and not equal to the amount sent or `finalAmount` is the tip; otherwise a `finalAmount` above the amount sent
+  is a total with tip. Saved as `payment.tip` and `payment.charged` (= amount + tip). A smaller `finalAmount` on
+  an approval is logged as `amount_mismatch`.
 - Test-mode answers fill `responseTextMessage` with the placeholder text "Response Text Message"; it is ignored.
 - Test-mode answers include a sample receipt text (`transactionReceiptTicket`) with a masked card number.
 
