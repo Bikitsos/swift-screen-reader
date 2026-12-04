@@ -20,6 +20,8 @@ from .jcc import charged_and_tip
 DAY = 86400
 RECORD_KEYS = {"id", "status", "image", "ocr"}
 LOG_NAME = "activity.log"
+# Lives in the screenshots folder but is not a transaction record, so clean-up never deletes it.
+CASHOUTS_FILE = "tips-cashouts.json"
 
 
 @dataclass
@@ -87,6 +89,56 @@ def _owned_files(folder: Path, file_name: str) -> tuple[list[Path], list[Path], 
     images = [p for p in folder.glob("*.png") if p.stem in record_stems or pattern.match(p.name)]
     temps = [p for p in folder.glob(".*.tmp") if p.name.startswith(".")]
     return records, images, temps
+
+
+def load_cashouts(folder: Path) -> list[dict]:
+    """Tip cash-outs, oldest first: {at, totals {currency: amount}, count, ids}."""
+    try:
+        data = json.loads((folder / CASHOUTS_FILE).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as exc:
+        raise OSError(f"Could not read {folder / CASHOUTS_FILE}: {exc}") from exc
+    return [c for c in data.get("cashouts", []) if isinstance(c, dict)] if isinstance(data, dict) else []
+
+
+@dataclass
+class OpenTips:
+    """Tips of approved payments that were not cashed out yet."""
+    totals: dict
+    ids: list
+    since: str = ""  # time of the last cash-out, empty if never
+
+
+def open_tips(records: list[dict], cashouts: list[dict]) -> OpenTips:
+    # Tracked by transaction id, not by time, so a tip found later by a re-check is not missed.
+    paid = {i for c in cashouts for i in c.get("ids") or []}
+    totals: dict[str, Decimal] = {}
+    ids = []
+    for record in records:
+        tip = (record.get("payment") or {}).get("tip")
+        if record.get("status") != "approved" or not tip or record.get("id") in paid:
+            continue
+        try:
+            value = Decimal(tip)
+        except ArithmeticError:
+            continue
+        if value > 0:
+            currency = record.get("currency") or ""
+            totals[currency] = totals.get(currency, Decimal("0")) + value
+            ids.append(record.get("id"))
+    return OpenTips(totals, ids, cashouts[-1].get("at", "") if cashouts else "")
+
+
+def add_cashout(folder: Path, tips: OpenTips) -> dict:
+    cashouts = load_cashouts(folder)
+    entry = {"at": time.strftime("%Y-%m-%dT%H:%M:%S"), "totals": {c: str(v) for c, v in tips.totals.items()},
+             "count": len(tips.ids), "ids": tips.ids}
+    path = folder / CASHOUTS_FILE
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps({"cashouts": cashouts + [entry]}, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+    return entry
 
 
 def update_record_after_recheck(path: Path, outcome) -> None:

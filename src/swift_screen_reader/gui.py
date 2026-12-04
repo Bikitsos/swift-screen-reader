@@ -65,7 +65,8 @@ from .config import (
 )
 from .jcc import JccClient
 from .admin import PasswordGate, hash_password
-from .history import clean_history, clean_logs, format_size, load_transactions, update_record_after_recheck, usage
+from .history import (OpenTips, add_cashout, clean_history, clean_logs, format_size, load_cashouts, load_transactions,
+                      open_tips, update_record_after_recheck, usage)
 from .secrets_store import protect
 from .hotkeys import HotkeyManager, display
 from .ocr import OcrError, recognize
@@ -112,6 +113,25 @@ HISTORY_FILTERS = {"all": "All", "approved": "Approved", "failed": "Declined or 
                    "attention": "Partial or unknown", "other": "Not charged (no amount, 0.00, payment off)"}
 HISTORY_FILTER_STATUSES = {"all": None, "approved": {APPROVED}, "failed": {DECLINED, ERROR},
                            "attention": {PARTIAL, UNKNOWN}, "other": {NO_AMOUNT, ZERO, READ}}
+
+
+def _decimal_totals(totals: dict | None) -> dict[str, Decimal]:
+    out = {}
+    for currency, value in (totals or {}).items():
+        try:
+            out[currency] = Decimal(value)
+        except ArithmeticError:
+            pass
+    return out
+
+
+def _money_text(totals: dict[str, Decimal]) -> str:
+    """'EUR 3.50' (one line per currency), or the zero amount when empty."""
+    return ", ".join(format_amount(v, c) for c, v in totals.items()) or "0.00"
+
+
+def _time_text(stamp: str | None) -> str:
+    return (stamp or "").replace("T", " ")[:16]
 
 
 def _record_money(record: dict, key: str) -> Decimal | None:
@@ -310,6 +330,7 @@ class MainWindow(QMainWindow):
         self._build_ui()
         self._build_tray()
         self._load_settings()
+        self.refresh_tips()
         log_emitter.message.connect(self.log_view.appendPlainText)
         logging.info("%s %s (%s) started", APP_NAME, __version__, build_info()[0])
         if self.log_file:
@@ -448,6 +469,67 @@ class MainWindow(QMainWindow):
     def refresh_history(self) -> None:
         self._history = load_transactions(self.settings.screenshots_dir())
         self._fill_history()
+        self.refresh_tips(self._history)
+
+    def refresh_tips(self, records: list[dict] | None = None) -> OpenTips | None:
+        folder = self.settings.screenshots_dir()
+        try:
+            tips = open_tips(load_transactions(folder) if records is None else records, load_cashouts(folder))
+        except OSError as exc:
+            logging.error("Tips: %s", exc)
+            self.tips_total.setText("?")
+            self.tips_count.setText(str(exc))
+            self.cashout_button.setEnabled(False)
+            return None
+        self._open_tips = tips
+        self.tips_total.setText(_money_text(tips.totals or {self.settings.currency: Decimal("0")}))
+        self.tips_count.setText(f"{len(tips.ids)} card payment(s)" + (f" since {_time_text(tips.since)}"
+                                                                     if tips.since else ""))
+        try:
+            last = load_cashouts(folder)[-1] if tips.since else None
+        except OSError:
+            last = None
+        self.tips_last.setText(f"{_money_text(_decimal_totals(last.get('totals')))} on {_time_text(last.get('at'))}"
+                               if last else "never")
+        self.cashout_button.setEnabled(bool(tips.ids))
+        return tips
+
+    def cash_out_tips(self) -> None:
+        if self.service.busy:
+            QMessageBox.information(self, APP_NAME, "Finish the current transaction first.")
+            return
+        tips = self.refresh_tips()
+        if tips is None:
+            return
+        if not tips.ids:
+            QMessageBox.information(self, APP_NAME, "There are no tips to cash out.")
+            return
+        amount = _money_text(tips.totals)
+        since = f" since {_time_text(tips.since)}" if tips.since else ""
+        first = QMessageBox.question(
+            self, "Cash out tips", f"Cash out {amount} in tips from {len(tips.ids)} card payment(s){since}?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+        if first != QMessageBox.StandardButton.Yes:
+            return
+        box = QMessageBox(QMessageBox.Icon.Warning, "Confirm cash-out",
+                          f"Please confirm again.\n\nHand over {amount} in cash. The tips total goes back to 0 "
+                          "and this cannot be undone.", parent=self)
+        confirm = box.addButton(f"Yes, cash out {amount}", QMessageBox.ButtonRole.AcceptRole)
+        cancel = box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(cancel)
+        box.exec()
+        if box.clickedButton() is not confirm:
+            return
+        try:
+            entry = add_cashout(self.settings.screenshots_dir(), tips)
+        except OSError as exc:
+            logging.error("Tips: cash-out could not be saved: %s", exc)
+            QMessageBox.warning(self, APP_NAME, f"The cash-out could not be saved; nothing was changed.\n\n{exc}")
+            return
+        logging.info("Tips cashed out: %s from %d card payment(s) (transactions %s)", amount, entry["count"],
+                     ", ".join(str(i) for i in tips.ids))
+        self.refresh_tips()
+        QMessageBox.information(self, APP_NAME, f"Tips cashed out: {amount}.")
 
     def _fill_history(self) -> None:
         if not hasattr(self, "history_table"):
@@ -628,6 +710,27 @@ class MainWindow(QMainWindow):
         self.open_last_button.setEnabled(False)
         self.open_json_button.setEnabled(False)
         layout.addWidget(box)
+
+        tips_box = QGroupBox("Tips")
+        tips_grid = QGridLayout(tips_box)
+        tips_grid.setColumnStretch(1, 1)
+        self.tips_total = QLabel("-")
+        self.tips_total.setObjectName("amount")
+        self.tips_count = QLabel("-")
+        self.tips_last = QLabel("-")
+        for row, (name, widget) in enumerate((("Not cashed out", self.tips_total), ("From", self.tips_count),
+                                              ("Last cash-out", self.tips_last))):
+            caption = QLabel(name + ":")
+            caption.setStyleSheet("color: #888;")
+            tips_grid.addWidget(caption, row, 0, Qt.AlignmentFlag.AlignTop)
+            tips_grid.addWidget(widget, row, 1)
+        self.cashout_button = QPushButton("Cash out tips...")
+        self.cashout_button.setObjectName("big")
+        self.cashout_button.setToolTip("Pay the tips to the staff in cash and start counting again from 0")
+        self.cashout_button.clicked.connect(self.cash_out_tips)
+        tips_grid.addLayout(_row(self.cashout_button), 3, 0, 1, 2)
+        layout.addWidget(tips_box)
+        self._open_tips = OpenTips({}, [])
         layout.addStretch(1)
         return page
 
@@ -1622,6 +1725,8 @@ class MainWindow(QMainWindow):
         self._show_tx(tx)
         if self.pages.currentIndex() == 1:
             self.refresh_history()
+        else:
+            self.refresh_tips()
         if tx.status != UNKNOWN:
             QMessageBox.information(self, APP_NAME, f"{STATUS_TEXT.get(tx.status, tx.status)}: {tx.amount_display}\n\n"
                                                     f"{tx.message}\n\nThe POS button is not pressed automatically "
@@ -1661,6 +1766,8 @@ class MainWindow(QMainWindow):
         self._update_home()
         if self.pages.currentIndex() == 1:
             self.refresh_history()
+        else:
+            self.refresh_tips()
         if self.settings.notify and tx.status in STATUS_TEXT:
             self.tray.showMessage(APP_NAME, f"{STATUS_TEXT[tx.status]}: {tx.amount_display}",
                                   QSystemTrayIcon.MessageIcon.Information, 3000)
@@ -1979,7 +2086,9 @@ class MainWindow(QMainWindow):
             self.nav.blockSignals(False)
             return
         self.pages.setCurrentIndex(row)
-        if row == 1:
+        if row == 0:
+            self.refresh_tips()
+        elif row == 1:
             self.refresh_history()
         elif self.pages.widget(row) is self.service_page:
             self.refresh_storage()
